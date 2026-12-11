@@ -165,8 +165,12 @@ rm -f "$CLAUDE_CODE_DIR"/settings.json.bak-cpa-*
 printf '{"theme": "original-user-setting"}' > "$settings"
 write_claude_code_config >/dev/null
 write_claude_code_config >/dev/null
-grep -lq 'original-user-setting' "$CLAUDE_CODE_DIR"/settings.json.bak-cpa-* \
-  || fail "the backup of the user's own settings was overwritten"
+# The user's setting survives in the live file too, so compare the whole backup.
+found=0
+for b in "$CLAUDE_CODE_DIR"/settings.json.bak-cpa-*; do
+  [[ "$(cat "$b")" == '{"theme": "original-user-setting"}' ]] && found=1
+done
+[[ "$found" -eq 1 ]] || fail "the backup of the user's own settings was overwritten"
 
 # 4c. A server error is not proof that the key can use a model (strict probe).
 KEY="cpa-test-key-0123456789" BASE_URL="https://cpa.example.test"
