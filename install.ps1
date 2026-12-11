@@ -1189,6 +1189,9 @@ function Write-CpaConfig {
     Set-CpaProp $profileData 'disableDeploymentModeChooser' $true
     Set-CpaProp $profileData 'modelDiscoveryEnabled' $false
     Set-CpaProp $profileData 'inferenceStreamIdleTimeoutSec' 1800
+    # The built-in browser pane and 1M context where a model has it.
+    Set-CpaProp $profileData 'builtinBrowserEnabled' $true
+    Set-CpaProp $profileData 'modelPrefer1mContext' $true
     # The first model in the list is the default; every new session starts on
     # it, with "high" effort.
     Set-CpaProp $profileData 'defaultModelEffort' 'high'

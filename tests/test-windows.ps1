@@ -234,6 +234,7 @@ ManifestType: installer
     Assert-Equal 'default: effort is high' $p.defaultModelEffort 'high'
     Assert-Equal 'default: always start with the default model' ([string]$p.alwaysStartWithDefaultModel) 'True'
     Assert-True 'default: artifacts and project coordinator are on' (Test-FlagSet $p @('artifactsEnabled', 'artifactsDesignEnabled', 'artifactsSlidesEnabled', 'artifactsDesignSystemsEnabled', 'projectCoordinatorEnabled'))
+    Assert-True 'default: built-in browser and 1M context are on' (Test-FlagSet $p @('builtinBrowserEnabled', 'modelPrefer1mContext'))
     Assert-True 'default: telemetry is blocked' (Test-FlagSet $p @('disableEssentialTelemetry', 'disableNonessentialTelemetry', 'disableNonessentialServices'))
     Assert-True 'default: extensions are never switched on' (-not $p.PSObject.Properties['isDesktopExtensionEnabled'])
     Assert-True 'default: auto-updates are never touched' (-not $p.PSObject.Properties['disableAutoUpdates'])

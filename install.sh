@@ -1352,6 +1352,9 @@ profile.update({
     "disableDeploymentModeChooser": True,
     "modelDiscoveryEnabled": False,
     "inferenceStreamIdleTimeoutSec": 1800,
+    # The built-in browser pane and 1M context where a model has it.
+    "builtinBrowserEnabled": True,
+    "modelPrefer1mContext": True,
     # The first model in the list is the default; every new session starts on
     # it, with "high" effort.
     "defaultModelEffort": "high",
