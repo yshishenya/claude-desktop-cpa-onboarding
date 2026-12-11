@@ -1032,7 +1032,7 @@ function Remove-CpaLegacyModel {
 
 # One cheap request to see whether the current CPA key can use an alias.
 function Test-CpaModelAccess {
-    param([string]$Model)
+    param([string]$Model, [switch]$Strict)
     $headers = @{ 'x-api-key' = $script:CpaKey; 'anthropic-version' = '2023-06-01' }
     $body = ConvertTo-Json -Compress -InputObject ([ordered]@{
             model      = $Model
@@ -1043,7 +1043,9 @@ function Test-CpaModelAccess {
     if ($r.Status -eq 200) {
         try { return ((($r.Body | ConvertFrom-Json).type) -eq 'message') } catch { return $false }
     }
-    if ($r.Status -eq 429 -or ($r.Status -ge 500 -and $r.Status -lt 600)) { return $true }
+    if ($r.Status -eq 429) { return $true }
+    # A server error does not prove access; only the lenient mode accepts it.
+    if (-not $Strict -and $r.Status -ge 500 -and $r.Status -lt 600) { return $true }
     return $false
 }
 
@@ -1052,7 +1054,7 @@ function Test-CpaModelAccess {
 function Resolve-CpaFable {
     $fable = $script:CpaConst.FableModel
     $script:CpaFableOk = $false
-    if (Test-CpaModelAccess $fable.name) {
+    if (Test-CpaModelAccess $fable.name -Strict) {
         $script:CpaFableOk = $true
         Write-CpaLog ('Модель ' + $fable.name + ': OK')
     } else {
@@ -1291,7 +1293,10 @@ function Write-CpaClaudeCodeConfig {
         }
 
         $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-        Copy-Item -LiteralPath $path -Destination ($path + '.bak-cpa-' + $stamp) -Force
+        $backup = $path + '.bak-cpa-' + $stamp
+        $n = 1
+        while (Test-Path -LiteralPath $backup) { $backup = $path + '.bak-cpa-' + $stamp + '-' + $n; $n++ }
+        Copy-Item -LiteralPath $path -Destination $backup
         # Backups can hold old keys: keep only the newest three.
         $backups = @(Get-ChildItem -LiteralPath $dir -File -Filter 'settings.json.bak-cpa-*' | Sort-Object Name)
         $extra = $backups.Count - $script:CpaConst.ClaudeCodeBackupsKept

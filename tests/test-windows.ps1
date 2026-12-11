@@ -379,6 +379,10 @@ ManifestType: installer
     Add-CpaMainModel 6>$null
     $added = @(Read-CpaModelFile)
     Assert-Equal 'only reachable main models are added (429 and 5xx count as reachable)' (($added | ForEach-Object { $_['name'] }) -join ',') 'opus-astra-6-2-claude-code,sonnet-sol-6-2-claude-code,sonnet-terra-6-1-claude-code'
+    $script:stubStatus = @{ 'probe-503' = 503; 'probe-429' = 429 }
+    Assert-True 'probe: a server error does not prove access in strict mode' (-not (Test-CpaModelAccess 'probe-503' -Strict))
+    Assert-True 'probe: a server error stays acceptable in the lenient mode' (Test-CpaModelAccess 'probe-503')
+    Assert-True 'probe: 429 means the key has access, even in strict mode' (Test-CpaModelAccess 'probe-429' -Strict)
     Assert-Equal 'main model label' $added[0]['labelOverride'] 'GPT 6.2 Astra'
     Assert-Equal 'main model behavesAs' $added[0]['behavesAs'] 'claude-opus-5-5'
     Assert-Equal 'main model tier follows behavesAs' $added[0]['anthropicFamilyTier'] 'opus'

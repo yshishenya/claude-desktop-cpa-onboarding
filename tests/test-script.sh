@@ -161,8 +161,8 @@ out="$( ( validate_key() { [[ "$1" == "new-key" ]]; }; have_tty() { return 0; }
           printf '%s|%s' "$KEY" "$KEY_SOURCE" ) 2>&1 )"
 expect "rejected stored key falls back to a prompt" "$out" "new-key|interactive"
 
-bash "$repo_dir/tests/test-models.sh"
-bash "$repo_dir/tests/test-config.sh"
+bash "$repo_dir/tests/test-models.sh" || fail "tests/test-models.sh failed"
+bash "$repo_dir/tests/test-config.sh" || fail "tests/test-config.sh failed"
 
 # --- key input: paste artifacts are cleaned, rejections are explained ---------
 [[ "$(clean_key $'\033[200~  sk-abc-123 \t\033[201~\r')" == "sk-abc-123" ]] \

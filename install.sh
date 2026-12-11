@@ -950,8 +950,9 @@ PY
 
 # Asks for a key on the terminal (up to 3 attempts); dies when none works.
 # One cheap request to see whether the current CPA key can use an alias.
+# With "strict" a server error (5xx) is not treated as access.
 probe_model() {
-  local model="$1" hdr body req code
+  local model="$1" strict="${2:-}" hdr body req code
   hdr="$(new_tmp_file)"
   body="$(new_tmp_file)"
   req="$(new_tmp_file)"
@@ -974,7 +975,8 @@ except Exception:
 sys.exit(0 if data.get("type") == "message" else 1)
 PY
       ;;
-    429|5*) return 0 ;;
+    429) return 0 ;;
+    5*) [[ "$strict" == strict ]] && return 1 || return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -1431,7 +1433,7 @@ write_claude_code_config() {
   command -v jq >/dev/null 2>&1 && have_jq=1
 
   python3 - "$CLAUDE_CODE_DIR" "$BASE_URL" "$keyfile" "$FABLE_OK" "$KEEP_TELEMETRY" "$have_jq" <<'PY'
-import datetime, json, os, shutil, sys
+import datetime, json, os, shlex, shutil, sys
 
 code_dir, base, keyfile, fable_ok_s, keep_tel_s, have_jq_s = sys.argv[1:7]
 fable_ok, keep_telemetry, have_jq = fable_ok_s == "1", keep_tel_s == "1", have_jq_s == "1"
@@ -1453,8 +1455,13 @@ if os.path.exists(path):
     if not isinstance(data, dict):
         raise SystemExit("~/.claude/settings.json должен быть JSON-объектом. Настройки Claude Code не изменены.")
     ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    shutil.copy2(path, path + ".bak-cpa-" + ts)
-    os.chmod(path + ".bak-cpa-" + ts, 0o600)
+    backup = path + ".bak-cpa-" + ts
+    n = 1
+    while os.path.exists(backup):
+        backup = path + ".bak-cpa-" + ts + "-" + str(n)
+        n += 1
+    shutil.copy2(path, backup)
+    os.chmod(backup, 0o600)
     # Backups can hold old keys: keep only the newest three.
     old = sorted(n for n in os.listdir(code_dir) if n.startswith("settings.json.bak-cpa-"))
     for n in old[:-3]:
@@ -1527,7 +1534,7 @@ if "statusLine" not in data:
         with open(script, "w", encoding="utf-8") as f:
             f.write(STATUSLINE)
         os.chmod(script, 0o755)
-        data["statusLine"] = {"type": "command", "command": script}
+        data["statusLine"] = {"type": "command", "command": shlex.quote(script)}
     else:
         notes.append("строка состояния пропущена: не найдена команда jq")
 
@@ -1747,7 +1754,7 @@ main() {
     resolve_key
     KEY_SOURCE="${KEY_SOURCE:-unknown}"
     prune_legacy_models
-    if probe_model "$MODEL_FABLE"; then
+    if probe_model "$MODEL_FABLE" strict; then
       FABLE_OK=1
       log "Модель $MODEL_FABLE: OK"
     else

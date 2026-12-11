@@ -14,6 +14,8 @@ mkdir -p "$HOME"
 export CPA_INSTALL_SOURCE_ONLY=1
 # shellcheck source=install.sh
 source "$repo_dir/install.sh"
+# install.sh sets its own EXIT trap; keep the cleanup of the fake HOME too.
+trap 'cleanup; rm -rf "$fake_home"' EXIT
 set +E
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -157,6 +159,42 @@ assert_settings 's["theme"] == "dark"'
 printf '{ not json' > "$settings"
 if write_claude_code_config >/dev/null 2>&1; then fail "a broken settings.json must stop the installer"; fi
 [[ "$(cat "$settings")" == "{ not json" ]] || fail "a broken settings.json must stay untouched"
+
+# 4b. Two runs within one second must not overwrite the first backup.
+rm -f "$CLAUDE_CODE_DIR"/settings.json.bak-cpa-*
+printf '{"theme": "original-user-setting"}' > "$settings"
+write_claude_code_config >/dev/null
+write_claude_code_config >/dev/null
+grep -lq 'original-user-setting' "$CLAUDE_CODE_DIR"/settings.json.bak-cpa-* \
+  || fail "the backup of the user's own settings was overwritten"
+
+# 4c. A server error is not proof that the key can use a model (strict probe).
+KEY="cpa-test-key-0123456789" BASE_URL="https://cpa.example.test"
+curl() { printf '503'; }
+if probe_model "claude-fable-5-2" strict; then fail "a 5xx answer must not enable the model in strict mode"; fi
+probe_model "some-main-alias" || fail "a 5xx answer must stay acceptable in the lenient mode"
+curl() { printf '429'; }
+probe_model "claude-fable-5-2" strict || fail "a 429 answer means the key has access"
+unset -f curl
+
+# 4d. A home folder with a space: the status line command must stay one command.
+if command -v jq >/dev/null 2>&1; then
+  spaced_home="$fake_home/dir with space"
+  mkdir -p "$spaced_home"
+  # A fresh process: CLAUDE_CODE_DIR is read-only once install.sh is sourced.
+  HOME="$spaced_home" XDG_CONFIG_HOME="$spaced_home/.config" CPA_INSTALL_SOURCE_ONLY=1 \
+    bash -c 'source "$1/install.sh"; set +E
+             KEY="cpa-test-key-0123456789" BASE_URL="https://cpa.example.test"
+             FABLE_OK=1 KEEP_TELEMETRY=0 DO_CLAUDE_CODE=1
+             write_claude_code_config >/dev/null' _ "$repo_dir" \
+    || fail "installer failed in a home folder with a space"
+  python3 -I - "$spaced_home/.claude/settings.json" "$spaced_home/.claude/statusline.sh" <<'PY' \
+    || fail "status line command with a space is not a single quoted path"
+import json, shlex, sys
+cmd = json.load(open(sys.argv[1]))["statusLine"]["command"]
+sys.exit(0 if shlex.split(cmd) == [sys.argv[2]] else 1)
+PY
+fi
 
 # 5. At most three backup copies are kept.
 printf '{}' > "$settings"
