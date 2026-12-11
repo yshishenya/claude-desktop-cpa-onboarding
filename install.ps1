@@ -1326,6 +1326,7 @@ function Write-CpaClaudeCodeConfig {
     Set-CpaProp $envObj 'ANTHROPIC_DEFAULT_HAIKU_MODEL' $script:CpaConst.ModelHaiku
     Set-CpaProp $envObj 'ANTHROPIC_SMALL_FAST_MODEL' $script:CpaConst.ModelHaiku
     if ($script:CpaFableOk) { Set-CpaProp $envObj 'ANTHROPIC_DEFAULT_FABLE_MODEL' $fable.name }
+    elseif ($envObj.PSObject.Properties['ANTHROPIC_DEFAULT_FABLE_MODEL']) { $null = $envObj.PSObject.Properties.Remove('ANTHROPIC_DEFAULT_FABLE_MODEL') }
     Set-CpaPropDefault $envObj 'API_TIMEOUT_MS' '600000'
     if (-not $script:Opt.KeepTelemetry) { Set-CpaPropDefault $envObj 'DISABLE_TELEMETRY' '1' }
     Set-CpaProp $data 'env' $envObj
@@ -1334,6 +1335,14 @@ function Write-CpaClaudeCodeConfig {
     if ($script:CpaFableOk) { $fallback += $fable.name }
     Set-CpaPropDefault $data 'model' 'sonnet'
     Set-CpaPropDefault $data 'fallbackModel' $fallback
+    # Without Fable access a fallback to it would fail: drop it from the list.
+    if (-not $script:CpaFableOk) {
+        $fbProp = $data.PSObject.Properties['fallbackModel']
+        if ($fbProp -and ($fbProp.Value -is [array]) -and ($fbProp.Value -contains $fable.name)) {
+            $kept = @($fbProp.Value | Where-Object { $_ -ne $fable.name })
+            if ($kept.Count -gt 0) { Set-CpaProp $data 'fallbackModel' $kept } else { $null = $data.PSObject.Properties.Remove('fallbackModel') }
+        }
+    }
     foreach ($flag in @('alwaysThinkingEnabled', 'showThinkingSummaries', 'skipWebFetchPreflight')) {
         Set-CpaPropDefault $data $flag $true
     }
@@ -1349,6 +1358,13 @@ function Write-CpaClaudeCodeConfig {
         $entry = Get-CpaObjectProp $modelSettings $pair[0]
         Set-CpaPropDefault $entry 'effortLevel' $pair[1]
         Set-CpaProp $modelSettings $pair[0] $entry
+    }
+    if (-not $script:CpaFableOk) {
+        # Remove only the entry the installer itself wrote (effort and nothing else).
+        $fableEntry = $modelSettings.PSObject.Properties[$fable.name]
+        if ($fableEntry -and @($fableEntry.Value.PSObject.Properties).Count -eq 1 -and $fableEntry.Value.effortLevel -eq 'xhigh') {
+            $null = $modelSettings.PSObject.Properties.Remove($fable.name)
+        }
     }
     Set-CpaProp $data 'modelSettings' $modelSettings
 

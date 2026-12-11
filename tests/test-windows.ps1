@@ -526,6 +526,15 @@ ManifestType: installer
     Assert-True 'claude code: -KeepTelemetry leaves DISABLE_TELEMETRY unset' (-not $s.env.PSObject.Properties['DISABLE_TELEMETRY'])
     $script:Opt.KeepTelemetry = $false
 
+    # 6b. A key that lost Fable access: the installer's own Fable entries go away.
+    Remove-Item -LiteralPath $ccPath -Force
+    $script:CpaFableOk = $true
+    Write-CpaClaudeCodeConfig 6>$null
+    $script:CpaFableOk = $false
+    Write-CpaClaudeCodeConfig 6>$null
+    $s = Get-TestSetting
+    Assert-True 'claude code: stale Fable entries are removed when access is lost' (-not $s.env.PSObject.Properties['ANTHROPIC_DEFAULT_FABLE_MODEL'] -and -not $s.modelSettings.PSObject.Properties['claude-fable-5-2'] -and -not ((Get-Content -Raw -LiteralPath $ccPath) -match 'claude-fable-5-2'))
+
     # The key never appears in what the installer prints.
     $script:CpaFableOk = $true
     $said = (& { Write-CpaClaudeCodeConfig; Write-CpaConfig } 6>&1 | Out-String)

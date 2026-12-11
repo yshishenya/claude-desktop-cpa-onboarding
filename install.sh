@@ -1243,6 +1243,10 @@ os.chmod(config_lib, 0o700)
 ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
 backup_root = os.path.join(support, ".cpa-backups")
 backup_dir = os.path.join(backup_root, ts)
+n = 1
+while os.path.exists(backup_dir):
+    backup_dir = os.path.join(backup_root, ts + "-" + str(n))
+    n += 1
 os.makedirs(backup_root, mode=0o700, exist_ok=True)
 os.chmod(backup_root, 0o700)
 os.makedirs(backup_dir, mode=0o700)
@@ -1489,6 +1493,9 @@ env.update({
 })
 if fable_ok:
     env["ANTHROPIC_DEFAULT_FABLE_MODEL"] = "claude-fable-5-2"
+else:
+    # The installer owns this variable: drop it when the key has lost access.
+    env.pop("ANTHROPIC_DEFAULT_FABLE_MODEL", None)
 env.setdefault("API_TIMEOUT_MS", "600000")
 if not keep_telemetry:
     env.setdefault("DISABLE_TELEMETRY", "1")
@@ -1496,6 +1503,10 @@ data["env"] = env
 
 data.setdefault("model", "sonnet")
 data.setdefault("fallbackModel", ["claude-opus-5-5"] + (["claude-fable-5-2"] if fable_ok else []))
+if not fable_ok and isinstance(data.get("fallbackModel"), list) and "claude-fable-5-2" in data["fallbackModel"]:
+    data["fallbackModel"] = [m for m in data["fallbackModel"] if m != "claude-fable-5-2"]
+    if not data["fallbackModel"]:
+        del data["fallbackModel"]
 for k in ("alwaysThinkingEnabled", "showThinkingSummaries", "skipWebFetchPreflight"):
     data.setdefault(k, True)
 
@@ -1506,6 +1517,9 @@ if not isinstance(settings, dict):
     settings = {}
 for name, effort in (("claude-opus-5-5", "xhigh"), ("claude-sonnet-5-5", "high"), ("claude-fable-5-2", "xhigh")):
     if name == "claude-fable-5-2" and not fable_ok:
+        # Remove only the entry the installer itself wrote (effort and nothing else).
+        if settings.get(name) == {"effortLevel": "xhigh"}:
+            del settings[name]
         continue
     entry = settings.get(name)
     if not isinstance(entry, dict):

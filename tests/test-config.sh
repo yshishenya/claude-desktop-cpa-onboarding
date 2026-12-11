@@ -196,6 +196,18 @@ sys.exit(0 if shlex.split(cmd) == [sys.argv[2]] else 1)
 PY
 fi
 
+# 4e. A key that lost Fable access: the installer's own Fable entries go away.
+printf '{}' > "$settings"
+FABLE_OK=1 write_claude_code_config >/dev/null
+assert_settings '"ANTHROPIC_DEFAULT_FABLE_MODEL" in s["env"] and "claude-fable-5-2" in s["fallbackModel"]'
+FABLE_OK=0 write_claude_code_config >/dev/null
+assert_settings '"ANTHROPIC_DEFAULT_FABLE_MODEL" not in s["env"] and "claude-fable-5-2" not in s["fallbackModel"] and "claude-fable-5-2" not in s["modelSettings"]'
+FABLE_OK=1
+
+# 4f. Two profile writes within one second must both succeed.
+write_config >/dev/null || fail "write_config failed"
+write_config >/dev/null || fail "two write_config runs within a second must not collide"
+
 # 5. At most three backup copies are kept.
 printf '{}' > "$settings"
 for _ in 1 2 3 4 5; do sleep 1; write_claude_code_config >/dev/null; done
