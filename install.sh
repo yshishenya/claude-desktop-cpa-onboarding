@@ -39,6 +39,8 @@ readonly MODELS_FILE="${CONFIG_DIR}/models.json"
 readonly MODEL_SONNET="claude-sonnet-5-5"
 readonly MODEL_OPUS="claude-opus-5-5"
 readonly MODEL_HAIKU="claude-haiku-5-5"
+readonly MODEL_FABLE="claude-fable-5-2"
+readonly CLAUDE_CODE_DIR="${HOME}/.claude"
 
 # Main non-Claude models. Alias names say which model they point to (astra, sol,
 # terra, luna + version) and that they are for Claude Code; they cannot contain
@@ -68,7 +70,12 @@ DO_INSTALL=1
 DO_UPDATE=1
 DO_CONFIGURE=1
 DO_RESTART=1
-WITH_CHAT=0
+CODE_ONLY=0
+WITH_EXTENSIONS=0
+KEEP_TELEMETRY=0
+DO_CLAUDE_CODE=1
+CLAUDE_CODE_OK=0
+FABLE_OK=0
 WITH_MAIN_MODELS=1
 FORCE=0
 ASSUME_YES=0
@@ -282,7 +289,13 @@ claude-desktop-cpa — установка/обновление Claude Desktop и
   --configure-only     Не устанавливать/не обновлять приложение.
   --no-update          Не обновлять приложение.
   --no-restart         Записать конфиг, но не запускать Claude.
-  --with-chat          Показать вкладку Chat (ей нужен вход в claude.ai).
+  --code-only          Только вкладка Code: скрыть Chat, Cowork и Artifacts
+                       (desktopHome=off). По умолчанию включён режим standard.
+  --with-chat          Устарело и ничего не делает: Chat входит в режим standard.
+  --with-extensions    Разрешить расширения Claude Desktop (.dxt, .mcpb).
+                       По умолчанию выключено: расширение запускает чужой код.
+  --keep-telemetry     Не блокировать телеметрию Claude Desktop и Claude Code.
+  --no-claude-code     Не трогать ~/.claude/settings.json (Claude Code в терминале).
   --with-main-models   Добавить основные модели CPA (включено по умолчанию).
   --claude-only        Только три базовые модели Claude, без GPT.
   --list-models        Показать модели Claude, доступные ключу CPA.
@@ -322,9 +335,27 @@ claude-desktop-cpa — установка/обновление Claude Desktop и
   - ~/Library/Application Support/Claude-3p/configLibrary/<uuid>.json
   - ~/Library/Application Support/Claude-3p/configLibrary/_meta.json
   - ~/Library/Application Support/Claude-3p/claude_desktop_config.json
+  - ~/.claude/settings.json (Claude Code в терминале; перед правкой делается
+    копия settings.json.bak-cpa-*, ваши прочие настройки сохраняются)
+
+Настройки профиля Claude Desktop (кроме моделей):
+  - desktopHome=standard (Chat, анализ файлов, Cowork), с --code-only: off;
+  - модель по умолчанию — первая в списке (Sonnet 5.5), новые сессии всегда
+    начинаются с неё; уровень effort по умолчанию — high;
+  - Artifacts с Design, Slides и design systems, Project coordinator;
+  - блокировка телеметрии и необязательных сервисов Anthropic;
+  - автообновления Claude остаются включёнными.
+
+Claude Code (~/.claude/settings.json):
+  - адрес CPA, ключ и модели по умолчанию записываются всегда;
+  - остальное (модель sonnet, effort по моделям, запасные модели, строка
+    состояния) ставится, только если у вас этого ещё не задано;
+  - ключ других сервисов (ANTHROPIC_API_KEY) из этого файла не используется
+    и не отправляется в CPA.
 
 Список моделей:
-  - по умолчанию: claude-sonnet-5-5, claude-opus-5-5, claude-haiku-5-5;
+  - по умолчанию: claude-sonnet-5-5, claude-opus-5-5, claude-haiku-5-5 и
+    claude-fable-5-2 (если ключ его открывает);
   - --add-model добавляет модель в inferenceModels и сохраняет выбор в
     ~/.config/claude-desktop-cpa/models.json, поэтому повторный запуск
     установщика его не потеряет;
@@ -352,8 +383,9 @@ claude-desktop-cpa — установка/обновление Claude Desktop и
     приложение: обновление выполняет сам Claude Desktop.
 
 Важно:
-  - Chat в Claude Desktop по-прежнему требует аккаунт claude.ai.
-  - Для Claude Code используется вкладка Code; она работает через CPA.
+  - Основной режим — вкладка Code: она работает через CPA. Chat и Cowork
+    включены профилем standard; если Chat просит войти в claude.ai, работайте
+    во вкладке Code или запустите установку с --code-only.
   - Первый запуск Code скачивает runtime Claude Code; это не авторизация.
 EOF
 }
@@ -366,7 +398,11 @@ parse_args() {
       --configure-only) DO_INSTALL=0; DO_UPDATE=0 ;;
       --no-update) DO_UPDATE=0 ;;
       --no-restart) DO_RESTART=0 ;;
-      --with-chat) WITH_CHAT=1 ;;
+      --with-chat) : ;; # устарело: Chat входит в режим standard и включён по умолчанию
+      --code-only) CODE_ONLY=1 ;;
+      --with-extensions) WITH_EXTENSIONS=1 ;;
+      --keep-telemetry) KEEP_TELEMETRY=1 ;;
+      --no-claude-code) DO_CLAUDE_CODE=0 ;;
       --with-main-models) WITH_MAIN_MODELS=1 ;;
       --claude-only) WITH_MAIN_MODELS=0 ;;
       --list-models) LIST_MODELS=1; DO_INSTALL=0; DO_UPDATE=0; DO_CONFIGURE=0; DO_RESTART=0 ;;
@@ -914,8 +950,9 @@ PY
 
 # Asks for a key on the terminal (up to 3 attempts); dies when none works.
 # One cheap request to see whether the current CPA key can use an alias.
+# With "strict" a server error (5xx) is not treated as access.
 probe_model() {
-  local model="$1" hdr body req code
+  local model="$1" strict="${2:-}" hdr body req code
   hdr="$(new_tmp_file)"
   body="$(new_tmp_file)"
   req="$(new_tmp_file)"
@@ -938,7 +975,8 @@ except Exception:
 sys.exit(0 if data.get("type") == "message" else 1)
 PY
       ;;
-    429|5*) return 0 ;;
+    429) return 0 ;;
+    5*) [[ "$strict" == strict ]] && return 1 || return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -1166,7 +1204,10 @@ models = profile.get("inferenceModels") or []
 names = [m.get("name") for m in models if isinstance(m, dict) and m.get("name")]
 print("models:", ", ".join(names) if names else "(none)")
 print("auth_scheme:", profile.get("inferenceGatewayAuthScheme") or "(none)")
-print("chat_tab_enabled:", profile.get("chatTabEnabled"))
+print("desktop_home:", profile.get("desktopHome") or "(none)")
+print("default_effort:", profile.get("defaultModelEffort") or "(none)")
+if "chatTabEnabled" in profile:
+    print("deprecated_key: chatTabEnabled (запустите установку ещё раз, чтобы заменить его на desktopHome)")
 try:
     desktop = json.load(open(desktop_path))
 except Exception:
@@ -1182,12 +1223,14 @@ write_config() {
   keyfile="$(new_tmp_file)"
   printf '%s' "$KEY" > "$keyfile"
 
-  python3 - "$SUPPORT_DIR" "$BASE_URL" "$WITH_CHAT" "$PROFILE_NAME" "$keyfile" "$MODELS_FILE" <<'PY'
+  python3 - "$SUPPORT_DIR" "$BASE_URL" "$CODE_ONLY" "$PROFILE_NAME" "$keyfile" "$MODELS_FILE" \
+    "$FABLE_OK" "$WITH_EXTENSIONS" "$KEEP_TELEMETRY" <<'PY'
 import datetime, json, os, shutil, sys, uuid
 
-support, base, with_chat_s, profile_name, keyfile, models_file = sys.argv[1:7]
+support, base, code_only_s, profile_name, keyfile, models_file = sys.argv[1:7]
+fable_ok, with_extensions, keep_telemetry = (a == "1" for a in sys.argv[7:10])
 base = base.rstrip("/")
-with_chat = with_chat_s == "1"
+code_only = code_only_s == "1"
 key = open(keyfile, encoding="utf-8").read().strip()
 if not key:
     raise SystemExit("empty key")
@@ -1200,6 +1243,10 @@ os.chmod(config_lib, 0o700)
 ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
 backup_root = os.path.join(support, ".cpa-backups")
 backup_dir = os.path.join(backup_root, ts)
+n = 1
+while os.path.exists(backup_dir):
+    backup_dir = os.path.join(backup_root, ts + "-" + str(n))
+    n += 1
 os.makedirs(backup_root, mode=0o700, exist_ok=True)
 os.chmod(backup_root, 0o700)
 os.makedirs(backup_dir, mode=0o700)
@@ -1261,6 +1308,9 @@ models = [
     {"name": "claude-opus-5-5", "supports1m": False, "labelOverride": "Claude Opus 5.5", "anthropicFamilyTier": "opus"},
     {"name": "claude-haiku-5-5", "supports1m": False, "labelOverride": "Claude Haiku 5.5", "anthropicFamilyTier": "haiku"},
 ]
+# Fable 5.2 is added only when the key can use it (checked before this runs).
+if fable_ok:
+    models.append({"name": "claude-fable-5-2", "supports1m": False, "labelOverride": "Claude Fable 5.2", "anthropicFamilyTier": "fable"})
 
 # Extra models added through --add-model. Built-ins stay first, so Sonnet 5.5
 # remains the default model; extras are appended in the order they were added.
@@ -1299,11 +1349,37 @@ profile.update({
     "inferenceGatewayApiKey": key,
     "inferenceGatewayAuthScheme": "x-api-key",
     "inferenceModels": models,
-    "chatTabEnabled": bool(with_chat),
     "disableDeploymentModeChooser": True,
     "modelDiscoveryEnabled": False,
     "inferenceStreamIdleTimeoutSec": 1800,
+    # The first model in the list is the default; every new session starts on
+    # it, with "high" effort.
+    "defaultModelEffort": "high",
+    "alwaysStartWithDefaultModel": True,
+    "desktopHome": "off" if code_only else "standard",
 })
+
+# chatTabEnabled and its siblings are deprecated in favour of desktopHome and
+# stop being accepted on 2026-12-17: remove them so the profile stays valid.
+for old_key in ("chatTabEnabled", "coworkTabEnabled", "chatAdvancedFileAnalysisEnabled"):
+    profile.pop(old_key, None)
+
+if not code_only:
+    profile.update({
+        "artifactsEnabled": True,
+        "artifactsDesignEnabled": True,
+        "artifactsSlidesEnabled": True,
+        "artifactsDesignSystemsEnabled": True,
+        "projectCoordinatorEnabled": True,
+    })
+if with_extensions:
+    profile["isDesktopExtensionEnabled"] = True
+if not keep_telemetry:
+    profile.update({
+        "disableEssentialTelemetry": True,
+        "disableNonessentialTelemetry": True,
+        "disableNonessentialServices": True,
+    })
 
 meta["appliedId"] = uid
 meta["entries"] = entries
@@ -1346,8 +1422,149 @@ print("profile:", ppath)
 print("applied_id:", uid)
 print("models:", ", ".join(m["name"] for m in models))
 print("sidebarMode:", prefs.get("sidebarMode"))
-print("chatTabEnabled:", "true" if with_chat else "false")
+print("desktopHome:", profile["desktopHome"])
 print("backup:", backup_dir)
+PY
+}
+
+# Claude Code in the terminal reads ~/.claude/settings.json. The CPA address,
+# the key and the default models are always written; everything else is set only
+# when the user has not chosen a value yet, so personal settings survive.
+write_claude_code_config() {
+  local keyfile have_jq=0
+  keyfile="$(new_tmp_file)"
+  printf '%s' "$KEY" > "$keyfile"
+  command -v jq >/dev/null 2>&1 && have_jq=1
+
+  python3 - "$CLAUDE_CODE_DIR" "$BASE_URL" "$keyfile" "$FABLE_OK" "$KEEP_TELEMETRY" "$have_jq" <<'PY'
+import datetime, json, os, shlex, shutil, sys
+
+code_dir, base, keyfile, fable_ok_s, keep_tel_s, have_jq_s = sys.argv[1:7]
+fable_ok, keep_telemetry, have_jq = fable_ok_s == "1", keep_tel_s == "1", have_jq_s == "1"
+base = base.rstrip("/")
+key = open(keyfile, encoding="utf-8").read().strip()
+if not key:
+    raise SystemExit("empty key")
+
+os.makedirs(code_dir, mode=0o700, exist_ok=True)
+path = os.path.join(code_dir, "settings.json")
+data = {}
+if os.path.exists(path):
+    # utf-8-sig: a file saved with a BOM is still valid; an empty file is {}.
+    text = open(path, encoding="utf-8-sig").read()
+    try:
+        data = json.loads(text) if text.strip() else {}
+    except ValueError:
+        raise SystemExit("~/.claude/settings.json не читается как JSON; исправьте файл и запустите установку снова. Настройки Claude Code не изменены.")
+    if not isinstance(data, dict):
+        raise SystemExit("~/.claude/settings.json должен быть JSON-объектом. Настройки Claude Code не изменены.")
+    ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup = path + ".bak-cpa-" + ts
+    n = 1
+    while os.path.exists(backup):
+        backup = path + ".bak-cpa-" + ts + "-" + str(n)
+        n += 1
+    shutil.copy2(path, backup)
+    os.chmod(backup, 0o600)
+    # Backups can hold old keys: keep only the newest three.
+    old = sorted(n for n in os.listdir(code_dir) if n.startswith("settings.json.bak-cpa-"))
+    for n in old[:-3]:
+        os.remove(os.path.join(code_dir, n))
+
+env = data.get("env")
+if not isinstance(env, dict):
+    env = {}
+notes = []
+# A key for another service must never be sent to CPA.
+other = env.get("ANTHROPIC_API_KEY")
+if isinstance(other, str) and other and other != key:
+    del env["ANTHROPIC_API_KEY"]
+    notes.append("убран ANTHROPIC_API_KEY (ключ другого сервиса; он остался в копии settings.json.bak-cpa-*)")
+if env.get("ANTHROPIC_MODEL"):
+    notes.append("в env задан ANTHROPIC_MODEL: он главнее модели по умолчанию и закрепляет одну модель")
+
+env.update({
+    "ANTHROPIC_BASE_URL": base,
+    "ANTHROPIC_AUTH_TOKEN": key,
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-5",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-5-5",
+    "ANTHROPIC_SMALL_FAST_MODEL": "claude-haiku-5-5",
+})
+if fable_ok:
+    env["ANTHROPIC_DEFAULT_FABLE_MODEL"] = "claude-fable-5-2"
+else:
+    # The installer owns this variable: drop it when the key has lost access.
+    env.pop("ANTHROPIC_DEFAULT_FABLE_MODEL", None)
+env.setdefault("API_TIMEOUT_MS", "600000")
+if not keep_telemetry:
+    env.setdefault("DISABLE_TELEMETRY", "1")
+data["env"] = env
+
+data.setdefault("model", "sonnet")
+data.setdefault("fallbackModel", ["claude-opus-5-5"] + (["claude-fable-5-2"] if fable_ok else []))
+if not fable_ok and isinstance(data.get("fallbackModel"), list) and "claude-fable-5-2" in data["fallbackModel"]:
+    data["fallbackModel"] = [m for m in data["fallbackModel"] if m != "claude-fable-5-2"]
+    if not data["fallbackModel"]:
+        del data["fallbackModel"]
+for k in ("alwaysThinkingEnabled", "showThinkingSummaries", "skipWebFetchPreflight"):
+    data.setdefault(k, True)
+
+# The top-level effortLevel is ignored for the 5.x models; effort has to be set
+# per model under modelSettings.
+settings = data.get("modelSettings")
+if not isinstance(settings, dict):
+    settings = {}
+for name, effort in (("claude-opus-5-5", "xhigh"), ("claude-sonnet-5-5", "high"), ("claude-fable-5-2", "xhigh")):
+    if name == "claude-fable-5-2" and not fable_ok:
+        # Remove only the entry the installer itself wrote (effort and nothing else).
+        if settings.get(name) == {"effortLevel": "xhigh"}:
+            del settings[name]
+        continue
+    entry = settings.get(name)
+    if not isinstance(entry, dict):
+        entry = {}
+    entry.setdefault("effortLevel", effort)
+    settings[name] = entry
+data["modelSettings"] = settings
+
+STATUSLINE = r'''#!/bin/bash
+# Строка состояния Claude Code: модель, effort, заполнение контекста, лимит 5 часов.
+j=$(cat)
+model=$(echo "$j" | jq -r '.model.display_name // .model.id // "?"')
+effort=$(echo "$j" | jq -r '.effort.level // empty')
+ctx=$(echo "$j" | jq -r '.context_window.used_percentage // empty')
+five=$(echo "$j" | jq -r '.rate_limits.five_hour.used_percentage // empty')
+out="[$model"
+[ -n "$effort" ] && out="$out · $effort"
+out="$out]"
+[ -n "$ctx" ] && out="$out ctx $(printf '%.0f' "$ctx")%"
+[ -n "$five" ] && out="$out · 5ч $(printf '%.0f' "$five")%"
+echo "$out"
+'''
+if "statusLine" not in data:
+    if have_jq:
+        script = os.path.join(code_dir, "statusline.sh")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(STATUSLINE)
+        os.chmod(script, 0o755)
+        data["statusLine"] = {"type": "command", "command": shlex.quote(script)}
+    else:
+        notes.append("строка состояния пропущена: не найдена команда jq")
+
+def atomic_json(p, obj, mode=0o600):
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.chmod(tmp, mode)
+    os.replace(tmp, p)
+
+atomic_json(path, data)
+print("claude_code_settings:", path)
+print("model:", data["model"], "| fallback:", ", ".join(data["fallbackModel"]) if isinstance(data["fallbackModel"], list) else data["fallbackModel"])
+for n in notes:
+    print("заметка:", n)
 PY
 }
 
@@ -1411,6 +1628,26 @@ check_mode() {
   if ! printf '%s\n' "$cfg" | grep -q "provider: gateway"; then check_ok=0; fi
   if ! printf '%s\n' "$cfg" | grep -q "base_matches: yes"; then check_ok=0; fi
   if ! printf '%s\n' "$cfg" | grep -q "models: .*$MODEL_SONNET"; then check_ok=0; fi
+  if printf '%s\n' "$cfg" | grep -q "^deprecated_key:"; then
+    warn "В профиле остался устаревший ключ chatTabEnabled: запустите установку ещё раз."
+    check_ok=0
+  fi
+  log
+
+  log "== Claude Code (~/.claude/settings.json) =="
+  python3 - "$CLAUDE_CODE_DIR/settings.json" "$BASE_URL" <<'PY' || true
+import json, sys
+path, want = sys.argv[1], sys.argv[2].rstrip("/")
+try:
+    d = json.load(open(path, encoding="utf-8"))
+except Exception:
+    print("settings.json не найден или не читается (Claude Code в терминале не настроен)")
+    sys.exit(0)
+env = d.get("env") or {}
+print("base_url_matches:", "yes" if (env.get("ANTHROPIC_BASE_URL") or "").rstrip("/") == want else "no")
+print("token_present:", "yes" if env.get("ANTHROPIC_AUTH_TOKEN") else "no")
+print("model:", d.get("model") or "(none)")
+PY
   log
 
   local key_kind
@@ -1500,7 +1737,11 @@ main() {
       warn "Could not load official cask metadata."
     fi
     log "3P config: $SUPPORT_DIR"
-    log "models: $MODEL_SONNET, $MODEL_OPUS, $MODEL_HAIKU"
+    log "models: $MODEL_SONNET, $MODEL_OPUS, $MODEL_HAIKU, $MODEL_FABLE (если ключ его открывает)"
+    log "desktopHome: $([[ "$CODE_ONLY" -eq 1 ]] && echo off || echo standard)"
+    if [[ "$DO_CLAUDE_CODE" -eq 1 ]]; then
+      log "Claude Code: был бы обновлён $CLAUDE_CODE_DIR/settings.json (с копией)."
+    fi
     if [[ "$WITH_MAIN_MODELS" -eq 1 ]]; then
       log "main models:"
       local main_spec
@@ -1527,11 +1768,26 @@ main() {
     resolve_key
     KEY_SOURCE="${KEY_SOURCE:-unknown}"
     prune_legacy_models
+    if probe_model "$MODEL_FABLE" strict; then
+      FABLE_OK=1
+      log "Модель $MODEL_FABLE: OK"
+    else
+      warn "Модель $MODEL_FABLE этому ключу недоступна — в список не добавляю."
+    fi
     if [[ "$WITH_MAIN_MODELS" -eq 1 ]]; then
       apply_main_models
     fi
     quit_app
     write_config
+    # A problem here must not leave Claude Desktop closed and half configured:
+    # warn and carry on.
+    if [[ "$DO_CLAUDE_CODE" -eq 1 ]]; then
+      if write_claude_code_config; then
+        CLAUDE_CODE_OK=1
+      else
+        warn "Настройки Claude Code в терминале не записаны (причина выше). Claude Desktop настроен."
+      fi
+    fi
     if [[ "$DO_RESTART" -eq 1 ]]; then
       start_app
     else
@@ -1547,7 +1803,10 @@ main() {
   local extra
   extra="$(models_summary)"
   [[ -n "$extra" ]] && log "Доп. модели: $extra"
-  log "Открой вкладку Code. Chat по-прежнему требует claude.ai-аккаунт."
+  log "Открой вкладку Code. Если Chat просит войти в claude.ai, работай во вкладке Code."
+  if [[ "$CLAUDE_CODE_OK" -eq 1 ]]; then
+    log "Claude Code в терминале тоже настроен: команда claude."
+  fi
   log "Первый запуск Code может скачивать runtime — это не авторизация."
 }
 

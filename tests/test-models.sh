@@ -12,6 +12,8 @@ mkdir -p "$HOME"
 export CPA_INSTALL_SOURCE_ONLY=1
 # shellcheck source=install.sh
 source "$repo_dir/install.sh"
+# install.sh sets its own EXIT trap; keep the cleanup of the fake HOME too.
+trap 'cleanup; rm -rf "$fake_home"' EXIT
 set +E
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -58,7 +60,7 @@ PY
 # The config writer keeps the built-in models first and appends extras.
 KEY='test-key-not-valid'
 BASE_URL='https://cpa.example.test'
-WITH_CHAT=0
+FABLE_OK=0
 write_config >/dev/null
 
 python3 - "$SUPPORT_DIR" <<'PY'

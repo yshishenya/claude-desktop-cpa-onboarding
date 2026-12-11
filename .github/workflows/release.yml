@@ -1,0 +1,50 @@
+name: release
+
+# Сборка выпуска по тегу вида v1.2.3: тесты, контрольные суммы, выпуск на GitHub.
+# README берёт установщик из последнего выпуска (releases/latest), поэтому файлы
+# install.sh, install.ps1 и SHA256SUMS обязаны лежать в каждом выпуске.
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Tests
+        run: bash tests/test-script.sh
+      - name: Checksums
+        run: sha256sum install.sh install.ps1 > SHA256SUMS
+      - name: Release notes from CHANGELOG
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "В CHANGELOG.md нет раздела для версии $version" >&2
+            exit 1
+          fi
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" install.sh install.ps1 SHA256SUMS --clobber
+          else
+            gh release create "$TAG" install.sh install.ps1 SHA256SUMS \
+              --title "$TAG" --notes-file notes.md --verify-tag
+          fi

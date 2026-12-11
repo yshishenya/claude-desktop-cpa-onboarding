@@ -1,0 +1,7 @@
+# Владелец всего репозитория. Установщики и скрипт для администратора
+# работают с ключами, поэтому изменения в них проверяет владелец.
+*                              @yshishenya
+/install.sh                    @yshishenya
+/install.ps1                   @yshishenya
+/scripts/                      @yshishenya
+/.github/workflows/            @yshishenya

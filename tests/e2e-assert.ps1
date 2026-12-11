@@ -30,6 +30,18 @@ if ($names -ne $expectedModels) { throw "unexpected models: $names" }
 if ($prof.inferenceProvider -ne 'gateway') { throw 'provider is not gateway' }
 if ($prof.inferenceGatewayBaseUrl -ne 'http://127.0.0.1:8787') { throw 'wrong gateway url' }
 if ($desktop.deploymentMode -ne '3p') { throw 'deploymentMode is not 3p' }
+# The fake CPA does not know claude-fable-5-2, so Fable must not be listed.
+if ($prof.desktopHome -ne 'standard') { throw 'desktopHome is not standard' }
+if ($prof.PSObject.Properties['chatTabEnabled']) { throw 'the deprecated chatTabEnabled is in the profile' }
+if ($prof.defaultModelEffort -ne 'high') { throw 'defaultModelEffort is not high' }
+
+# Claude Code settings written for the terminal.
+$ccPath = Join-Path $env:USERPROFILE '.claude\settings.json'
+if (-not (Test-Path $ccPath)) { throw 'no Claude Code settings.json' }
+$cc = Get-Content -Raw $ccPath | ConvertFrom-Json
+if ($cc.env.ANTHROPIC_BASE_URL -ne 'http://127.0.0.1:8787') { throw 'Claude Code points at the wrong base URL' }
+if (-not $cc.env.ANTHROPIC_AUTH_TOKEN) { throw 'Claude Code has no token' }
+if ($cc.env.ANTHROPIC_DEFAULT_SONNET_MODEL -ne 'claude-sonnet-5-5') { throw 'Claude Code default sonnet model is wrong' }
 
 # What reached the fake CPA. The installer identifies itself with its own
 # User-Agent; every request it sends must carry the right key. Requests from
@@ -41,7 +53,7 @@ if (@($fromInstaller | Where-Object { -not $_.key_ok }).Count -gt 0) { throw 'th
 $fromApp = @($entries | Where-Object { $_.ua -notlike 'claude-desktop-cpa*' })
 Write-Host "requests from the installer: $($fromInstaller.Count); from other clients (the app): $($fromApp.Count)"
 $probed = @($fromInstaller | Where-Object { $_.method -eq 'POST' } | ForEach-Object { $_.model })
-foreach ($alias in 'opus-astra-6-2-claude-code', 'sonnet-sol-6-2-claude-code', 'sonnet-terra-6-1-claude-code', 'haiku-luna-6-claude-code', 'claude-haiku-5-5') {
+foreach ($alias in 'opus-astra-6-2-claude-code', 'sonnet-sol-6-2-claude-code', 'sonnet-terra-6-1-claude-code', 'haiku-luna-6-claude-code', 'claude-haiku-5-5', 'claude-fable-5-2') {
     if ($probed -notcontains $alias) { throw "the installer never probed $alias" }
 }
 

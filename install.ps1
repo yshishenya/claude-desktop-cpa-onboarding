@@ -35,6 +35,10 @@ param(
     [switch]$NoUpdate,
     [switch]$NoRestart,
     [switch]$WithChat,
+    [switch]$CodeOnly,
+    [switch]$WithExtensions,
+    [switch]$KeepTelemetry,
+    [switch]$NoClaudeCode,
     [switch]$Force,
     [switch]$Yes,
     [switch]$AskKey,
@@ -64,6 +68,11 @@ $script:CpaConst = @{
     PackageFamily = 'Claude_pzs8sxrjxfjjc'
     ProfileName   = 'CPA'
     ModelHaiku    = 'claude-haiku-5-5'
+    ModelSonnet   = 'claude-sonnet-5-5'
+    ModelOpus     = 'claude-opus-5-5'
+    # Added to the list only when the key can use it (see Resolve-CpaFable).
+    FableModel    = @{ name = 'claude-fable-5-2'; label = 'Claude Fable 5.2'; tier = 'fable' }
+    ClaudeCodeBackupsKept = 3
     Models        = @(
         @{ name = 'claude-sonnet-5-5'; label = 'Claude Sonnet 5.5'; tier = 'sonnet' },
         @{ name = 'claude-opus-5-5';   label = 'Claude Opus 5.5';   tier = 'opus' },
@@ -95,7 +104,11 @@ $script:Opt = @{
     ConfigureOnly  = [bool]$ConfigureOnly
     NoUpdate       = [bool]$NoUpdate
     NoRestart      = [bool]$NoRestart
-    WithChat       = [bool]$WithChat
+    WithChat       = [bool]$WithChat   # deprecated: accepted, does nothing (Chat is part of desktopHome=standard)
+    CodeOnly       = [bool]$CodeOnly
+    WithExtensions = [bool]$WithExtensions
+    KeepTelemetry  = [bool]$KeepTelemetry
+    NoClaudeCode   = [bool]$NoClaudeCode
     Force          = [bool]$Force
     Yes            = [bool]$Yes
     AskKey         = [bool]$AskKey
@@ -111,6 +124,8 @@ $script:Opt = @{
 
 $script:CpaKey = ''
 $script:CpaKeySource = ''
+# Set to $true by Resolve-CpaFable when the key can use claude-fable-5-2.
+$script:CpaFableOk = $false
 
 # --- output ------------------------------------------------------------------
 
@@ -148,7 +163,14 @@ claude-desktop-cpa — установка/обновление Claude Desktop н
   -ConfigureOnly   Не устанавливать и не обновлять приложение.
   -NoUpdate        Не обновлять приложение.
   -NoRestart       Записать настройку, но не запускать Claude.
-  -WithChat        Показать вкладку Chat (ей нужен вход в claude.ai).
+  -CodeOnly        Только вкладка Code: скрыть Chat, Cowork и Artifacts
+                   (desktopHome=off). По умолчанию включён режим standard.
+  -WithChat        Устарело и ничего не делает: Chat входит в режим standard.
+  -WithExtensions  Разрешить расширения Claude Desktop (.dxt, .mcpb).
+                   По умолчанию выключено: расширение запускает чужой код.
+  -KeepTelemetry   Не блокировать телеметрию Claude Desktop и Claude Code.
+  -NoClaudeCode    Не трогать %USERPROFILE%\.claude\settings.json
+                   (Claude Code в терминале).
   -WithMainModels  Добавить основные модели CPA (включено по умолчанию).
   -ClaudeOnly      Не добавлять основные модели CPA (GPT 6.x).
                    Модели, добавленные раньше, остаются в списке; чтобы
@@ -181,7 +203,8 @@ claude-desktop-cpa — установка/обновление Claude Desktop н
 не используются и никуда не отправляются.
 
 Список моделей:
-  - по умолчанию: claude-sonnet-5-5, claude-opus-5-5, claude-haiku-5-5;
+  - по умолчанию: claude-sonnet-5-5, claude-opus-5-5, claude-haiku-5-5 и
+    claude-fable-5-2 (если ключ его открывает);
   - -AddModel добавляет модель в inferenceModels и сохраняет выбор в
     %LOCALAPPDATA%\claude-desktop-cpa\models.json, поэтому повторный запуск
     установщика его не потеряет;
@@ -199,10 +222,29 @@ claude-desktop-cpa — установка/обновление Claude Desktop н
   %LOCALAPPDATA%\Claude-3p\configLibrary\<uuid>.json
   %LOCALAPPDATA%\Claude-3p\configLibrary\_meta.json
   %LOCALAPPDATA%\Claude-3p\claude_desktop_config.json
+  %USERPROFILE%\.claude\settings.json (Claude Code в терминале; перед правкой
+  делается копия settings.json.bak-cpa-*, ваши прочие настройки сохраняются)
+
+Настройки профиля Claude Desktop (кроме моделей):
+  - desktopHome=standard (Chat, анализ файлов, Cowork), с -CodeOnly: off;
+  - модель по умолчанию - первая в списке (Sonnet 5.5), новые сессии всегда
+    начинаются с неё; уровень effort по умолчанию - high;
+  - Artifacts с Design, Slides и design systems, Project coordinator;
+  - блокировка телеметрии и необязательных сервисов Anthropic;
+  - автообновления Claude остаются включёнными.
+
+Claude Code (%USERPROFILE%\.claude\settings.json):
+  - адрес CPA, ключ и модели по умолчанию записываются всегда;
+  - остальное (модель sonnet, effort по моделям, запасные модели) ставится,
+    только если у вас этого ещё не задано;
+  - ключ других сервисов (ANTHROPIC_API_KEY) из этого файла не используется
+    и не отправляется в CPA.
 
 Важно:
-  - Chat в Claude Desktop по-прежнему требует аккаунт claude.ai.
-  - Для Claude Code используется вкладка Code; она работает через CPA.
+  - Основной режим - вкладка Code: она работает через CPA. Chat и Cowork
+    включены профилем standard; если Chat просит войти в claude.ai, работайте
+    во вкладке Code или запустите установку с -CodeOnly.
+  - Первый запуск Code скачивает runtime Claude Code; это не авторизация.
 '@
 }
 
@@ -990,7 +1032,7 @@ function Remove-CpaLegacyModel {
 
 # One cheap request to see whether the current CPA key can use an alias.
 function Test-CpaModelAccess {
-    param([string]$Model)
+    param([string]$Model, [switch]$Strict)
     $headers = @{ 'x-api-key' = $script:CpaKey; 'anthropic-version' = '2023-06-01' }
     $body = ConvertTo-Json -Compress -InputObject ([ordered]@{
             model      = $Model
@@ -1001,8 +1043,23 @@ function Test-CpaModelAccess {
     if ($r.Status -eq 200) {
         try { return ((($r.Body | ConvertFrom-Json).type) -eq 'message') } catch { return $false }
     }
-    if ($r.Status -eq 429 -or ($r.Status -ge 500 -and $r.Status -lt 600)) { return $true }
+    if ($r.Status -eq 429) { return $true }
+    # A server error does not prove access; only the lenient mode accepts it.
+    if (-not $Strict -and $r.Status -ge 500 -and $r.Status -lt 600) { return $true }
     return $false
+}
+
+# Checks whether the key can use claude-fable-5-2; the profile and the Claude
+# Code settings list it only when it can.
+function Resolve-CpaFable {
+    $fable = $script:CpaConst.FableModel
+    $script:CpaFableOk = $false
+    if (Test-CpaModelAccess $fable.name -Strict) {
+        $script:CpaFableOk = $true
+        Write-CpaLog ('Модель ' + $fable.name + ': OK')
+    } else {
+        Write-CpaWarn ('Модель ' + $fable.name + ' этому ключу недоступна - в список не добавляю.')
+    }
 }
 
 # Adds only the main models that the configured CPA key can actually use.
@@ -1100,6 +1157,11 @@ function Write-CpaConfig {
     $models = @($script:CpaConst.Models | ForEach-Object {
         [pscustomobject][ordered]@{ name = $_.name; supports1m = $false; labelOverride = $_.label; anthropicFamilyTier = $_.tier }
     })
+    # Fable 5.2 is added only when the key can use it (checked before this runs).
+    if ($script:CpaFableOk) {
+        $fable = $script:CpaConst.FableModel
+        $models += [pscustomobject][ordered]@{ name = $fable.name; supports1m = $false; labelOverride = $fable.label; anthropicFamilyTier = $fable.tier }
+    }
     # Extra models (-AddModel and the main CPA models). Built-ins stay first, so
     # Sonnet 5.5 remains the default; extras follow in the order they were added.
     $seen = New-Object 'System.Collections.Generic.HashSet[string]'
@@ -1124,10 +1186,34 @@ function Write-CpaConfig {
     Set-CpaProp $profileData 'inferenceGatewayApiKey' $script:CpaKey
     Set-CpaProp $profileData 'inferenceGatewayAuthScheme' 'x-api-key'
     Set-CpaProp $profileData 'inferenceModels' $models
-    Set-CpaProp $profileData 'chatTabEnabled' ([bool]$script:Opt.WithChat)
     Set-CpaProp $profileData 'disableDeploymentModeChooser' $true
     Set-CpaProp $profileData 'modelDiscoveryEnabled' $false
     Set-CpaProp $profileData 'inferenceStreamIdleTimeoutSec' 1800
+    # The first model in the list is the default; every new session starts on
+    # it, with "high" effort.
+    Set-CpaProp $profileData 'defaultModelEffort' 'high'
+    Set-CpaProp $profileData 'alwaysStartWithDefaultModel' $true
+    $homeMode = 'standard'
+    if ($script:Opt.CodeOnly) { $homeMode = 'off' }
+    Set-CpaProp $profileData 'desktopHome' $homeMode
+
+    # chatTabEnabled and its siblings are deprecated in favour of desktopHome and
+    # stop being accepted on 2026-12-17: remove them so the profile stays valid.
+    foreach ($oldKey in @('chatTabEnabled', 'coworkTabEnabled', 'chatAdvancedFileAnalysisEnabled')) {
+        if ($profileData.PSObject.Properties[$oldKey]) { $null = $profileData.PSObject.Properties.Remove($oldKey) }
+    }
+
+    if (-not $script:Opt.CodeOnly) {
+        foreach ($flag in @('artifactsEnabled', 'artifactsDesignEnabled', 'artifactsSlidesEnabled', 'artifactsDesignSystemsEnabled', 'projectCoordinatorEnabled')) {
+            Set-CpaProp $profileData $flag $true
+        }
+    }
+    if ($script:Opt.WithExtensions) { Set-CpaProp $profileData 'isDesktopExtensionEnabled' $true }
+    if (-not $script:Opt.KeepTelemetry) {
+        foreach ($flag in @('disableEssentialTelemetry', 'disableNonessentialTelemetry', 'disableNonessentialServices')) {
+            Set-CpaProp $profileData $flag $true
+        }
+    }
 
     Set-CpaProp $meta 'appliedId' $chosen.id
     Set-CpaProp $meta 'entries' ([object[]]$entries)
@@ -1155,14 +1241,146 @@ function Write-CpaConfig {
     Write-CpaLog ('profile: ' + $profilePath)
     Write-CpaLog ('applied_id: ' + $chosen.id)
     Write-CpaLog ('models: ' + (($models | ForEach-Object { $_.name }) -join ', '))
-    Write-CpaLog ('chatTabEnabled: ' + ([string]([bool]$script:Opt.WithChat)).ToLowerInvariant())
+    Write-CpaLog ('desktopHome: ' + $homeMode)
     Write-CpaLog ('backup: ' + $backupDir)
+}
+
+# Returns the property as an object, or a new empty object when it is missing
+# or is not a JSON object (a string, a list, null).
+function Get-CpaObjectProp {
+    param($Object, [string]$Name)
+    $prop = $Object.PSObject.Properties[$Name]
+    if ($prop -and $prop.Value -is [System.Management.Automation.PSCustomObject]) { return $prop.Value }
+    return [pscustomobject]@{}
+}
+
+# Sets the property only when it does not exist yet (the user's value wins).
+function Set-CpaPropDefault {
+    param($Object, [string]$Name, $Value)
+    if (-not $Object.PSObject.Properties[$Name]) {
+        $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value
+    }
+}
+
+# Claude Code in the terminal reads %USERPROFILE%\.claude\settings.json. The CPA
+# address, the key and the default models are always written; everything else
+# is set only when the user has not chosen a value yet, so personal settings
+# survive. (The status line that install.sh sets up is not ported: it needs
+# bash and jq.)
+function Write-CpaClaudeCodeConfig {
+    if (-not $script:CpaKey) { Stop-Cpa 'Пустой CPA-ключ.' }
+    $key = $script:CpaKey.Trim()
+    $base = $script:Opt.BaseUrl.TrimEnd('/')
+    $dir = Join-Path $env:USERPROFILE '.claude'
+    $path = Join-Path $dir 'settings.json'
+    $null = New-Item -ItemType Directory -Path $dir -Force
+
+    $data = [pscustomobject]@{}
+    if (Test-Path -LiteralPath $path -PathType Leaf) {
+        # ReadAllText also strips a BOM; an empty file counts as an empty object.
+        $text = [System.IO.File]::ReadAllText($path, (New-Object System.Text.UTF8Encoding $false))
+        if ($text.Trim()) {
+            $parsed = $null
+            $readable = $true
+            try { $parsed = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { $readable = $false }
+            if (-not $readable) {
+                Stop-Cpa '%USERPROFILE%\.claude\settings.json не читается как JSON; исправьте файл и запустите установку снова. Настройки Claude Code не изменены.'
+            }
+            if (-not $text.TrimStart().StartsWith('{') -or $parsed -isnot [System.Management.Automation.PSCustomObject]) {
+                Stop-Cpa '%USERPROFILE%\.claude\settings.json должен быть JSON-объектом. Настройки Claude Code не изменены.'
+            }
+            $data = $parsed
+        }
+
+        $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+        $backup = $path + '.bak-cpa-' + $stamp
+        $n = 1
+        while (Test-Path -LiteralPath $backup) { $backup = $path + '.bak-cpa-' + $stamp + '-' + $n; $n++ }
+        Copy-Item -LiteralPath $path -Destination $backup
+        # Backups can hold old keys: keep only the newest three.
+        $backups = @(Get-ChildItem -LiteralPath $dir -File -Filter 'settings.json.bak-cpa-*' | Sort-Object Name)
+        $extra = $backups.Count - $script:CpaConst.ClaudeCodeBackupsKept
+        if ($extra -gt 0) {
+            $backups | Select-Object -First $extra | Remove-Item -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    $envObj = Get-CpaObjectProp $data 'env'
+    $notes = New-Object System.Collections.ArrayList
+    # A key for another service must never be sent to CPA. -cne: keys are case-sensitive.
+    $otherProp = $envObj.PSObject.Properties['ANTHROPIC_API_KEY']
+    if ($otherProp -and $otherProp.Value -is [string] -and $otherProp.Value -and $otherProp.Value -cne $key) {
+        $null = $envObj.PSObject.Properties.Remove('ANTHROPIC_API_KEY')
+        $null = $notes.Add('убран ANTHROPIC_API_KEY (ключ другого сервиса; он остался в копии settings.json.bak-cpa-*)')
+    }
+    $pinned = $envObj.PSObject.Properties['ANTHROPIC_MODEL']
+    if ($pinned -and $pinned.Value) {
+        $null = $notes.Add('в env задан ANTHROPIC_MODEL: он главнее модели по умолчанию и закрепляет одну модель')
+    }
+
+    $fable = $script:CpaConst.FableModel
+    Set-CpaProp $envObj 'ANTHROPIC_BASE_URL' $base
+    Set-CpaProp $envObj 'ANTHROPIC_AUTH_TOKEN' $key
+    Set-CpaProp $envObj 'ANTHROPIC_DEFAULT_OPUS_MODEL' $script:CpaConst.ModelOpus
+    Set-CpaProp $envObj 'ANTHROPIC_DEFAULT_SONNET_MODEL' $script:CpaConst.ModelSonnet
+    Set-CpaProp $envObj 'ANTHROPIC_DEFAULT_HAIKU_MODEL' $script:CpaConst.ModelHaiku
+    Set-CpaProp $envObj 'ANTHROPIC_SMALL_FAST_MODEL' $script:CpaConst.ModelHaiku
+    if ($script:CpaFableOk) { Set-CpaProp $envObj 'ANTHROPIC_DEFAULT_FABLE_MODEL' $fable.name }
+    elseif ($envObj.PSObject.Properties['ANTHROPIC_DEFAULT_FABLE_MODEL']) { $null = $envObj.PSObject.Properties.Remove('ANTHROPIC_DEFAULT_FABLE_MODEL') }
+    Set-CpaPropDefault $envObj 'API_TIMEOUT_MS' '600000'
+    if (-not $script:Opt.KeepTelemetry) { Set-CpaPropDefault $envObj 'DISABLE_TELEMETRY' '1' }
+    Set-CpaProp $data 'env' $envObj
+
+    $fallback = @($script:CpaConst.ModelOpus)
+    if ($script:CpaFableOk) { $fallback += $fable.name }
+    Set-CpaPropDefault $data 'model' 'sonnet'
+    Set-CpaPropDefault $data 'fallbackModel' $fallback
+    # Without Fable access a fallback to it would fail: drop it from the list.
+    if (-not $script:CpaFableOk) {
+        $fbProp = $data.PSObject.Properties['fallbackModel']
+        if ($fbProp -and ($fbProp.Value -is [array]) -and ($fbProp.Value -contains $fable.name)) {
+            $kept = @($fbProp.Value | Where-Object { $_ -ne $fable.name })
+            if ($kept.Count -gt 0) { Set-CpaProp $data 'fallbackModel' $kept } else { $null = $data.PSObject.Properties.Remove('fallbackModel') }
+        }
+    }
+    foreach ($flag in @('alwaysThinkingEnabled', 'showThinkingSummaries', 'skipWebFetchPreflight')) {
+        Set-CpaPropDefault $data $flag $true
+    }
+
+    # The top-level effortLevel is ignored for the 5.x models; effort has to be
+    # set per model under modelSettings.
+    $modelSettings = Get-CpaObjectProp $data 'modelSettings'
+    $efforts = New-Object System.Collections.ArrayList
+    $null = $efforts.Add(@($script:CpaConst.ModelOpus, 'xhigh'))
+    $null = $efforts.Add(@($script:CpaConst.ModelSonnet, 'high'))
+    if ($script:CpaFableOk) { $null = $efforts.Add(@($fable.name, 'xhigh')) }
+    foreach ($pair in $efforts) {
+        $entry = Get-CpaObjectProp $modelSettings $pair[0]
+        Set-CpaPropDefault $entry 'effortLevel' $pair[1]
+        Set-CpaProp $modelSettings $pair[0] $entry
+    }
+    if (-not $script:CpaFableOk) {
+        # Remove only the entry the installer itself wrote (effort and nothing else).
+        $fableEntry = $modelSettings.PSObject.Properties[$fable.name]
+        if ($fableEntry -and @($fableEntry.Value.PSObject.Properties).Count -eq 1 -and $fableEntry.Value.effortLevel -eq 'xhigh') {
+            $null = $modelSettings.PSObject.Properties.Remove($fable.name)
+        }
+    }
+    Set-CpaProp $data 'modelSettings' $modelSettings
+
+    Write-CpaJsonFile $path $data
+
+    $fallbackText = [string]$data.fallbackModel
+    if ($data.fallbackModel -is [array]) { $fallbackText = ($data.fallbackModel -join ', ') }
+    Write-CpaLog ('claude_code_settings: ' + $path)
+    Write-CpaLog ('model: ' + [string]$data.model + ' | fallback: ' + $fallbackText)
+    foreach ($note in $notes) { Write-CpaLog ('заметка: ' + $note) }
 }
 
 # Returns a hashtable describing the applied 3P configuration.
 function Get-CpaConfigState {
     $support = Get-CpaSupportDir
-    $state = [ordered]@{ support_dir = $support; applied_id = '(none)'; provider = '(none)'; base_url = '(none)'; base_matches = 'no'; key_kind = 'none'; models = '(none)'; auth_scheme = '(none)'; chat_tab_enabled = ''; deploymentMode = '(none)' }
+    $state = [ordered]@{ support_dir = $support; applied_id = '(none)'; provider = '(none)'; base_url = '(none)'; base_matches = 'no'; key_kind = 'none'; models = '(none)'; auth_scheme = '(none)'; desktop_home = '(none)'; default_effort = '(none)'; deploymentMode = '(none)' }
     $meta = Read-CpaJson (Join-Path $support 'configLibrary\_meta.json')
     if ($meta -and $meta.appliedId) {
         $state.applied_id = [string]$meta.appliedId
@@ -1176,7 +1394,11 @@ function Get-CpaConfigState {
             $names = @($p.inferenceModels | ForEach-Object { $_.name } | Where-Object { $_ })
             if ($names.Count -gt 0) { $state.models = $names -join ', ' }
             if ($p.inferenceGatewayAuthScheme) { $state.auth_scheme = [string]$p.inferenceGatewayAuthScheme }
-            $state.chat_tab_enabled = [string]$p.chatTabEnabled
+            if ($p.desktopHome) { $state.desktop_home = [string]$p.desktopHome }
+            if ($p.defaultModelEffort) { $state.default_effort = [string]$p.defaultModelEffort }
+            if ($p.PSObject.Properties['chatTabEnabled']) {
+                $state['deprecated_key'] = 'chatTabEnabled (запустите установку ещё раз, чтобы заменить его на desktopHome)'
+            }
         }
     }
     $desktop = Read-CpaJson (Join-Path $support 'claude_desktop_config.json')
@@ -1209,6 +1431,25 @@ function Invoke-CpaCheck {
     $state = Get-CpaConfigState
     foreach ($name in $state.Keys) { Write-CpaLog ('{0}: {1}' -f $name, $state[$name]) }
     if ($state.provider -ne 'gateway' -or $state.base_matches -ne 'yes' -or $state.deploymentMode -ne '3p' -or $state.models -notmatch 'claude-sonnet-5-5') { $ok = $false }
+    if ($state.Contains('deprecated_key')) {
+        Write-CpaWarn 'В профиле остался устаревший ключ chatTabEnabled: запустите установку ещё раз.'
+        $ok = $false
+    }
+
+    Write-CpaLog ''
+    Write-CpaLog '== Claude Code (%USERPROFILE%\.claude\settings.json) =='
+    $claudeCode = Read-CpaJson (Join-Path $env:USERPROFILE '.claude\settings.json')
+    if ($null -eq $claudeCode) {
+        Write-CpaLog 'settings.json не найден или не читается (Claude Code в терминале не настроен)'
+    } else {
+        $ccEnv = $claudeCode.env
+        $ccBase = ([string]$ccEnv.ANTHROPIC_BASE_URL).TrimEnd('/')
+        Write-CpaLog ('base_url_matches: ' + $(if ($ccBase -eq $script:Opt.BaseUrl.TrimEnd('/')) { 'yes' } else { 'no' }))
+        Write-CpaLog ('token_present: ' + $(if ($ccEnv.ANTHROPIC_AUTH_TOKEN) { 'yes' } else { 'no' }))
+        $ccModel = [string]$claudeCode.model
+        if (-not $ccModel) { $ccModel = '(none)' }
+        Write-CpaLog ('model: ' + $ccModel)
+    }
 
     Write-CpaLog ''
     Write-CpaLog '== Key validation =='
@@ -1249,7 +1490,13 @@ function Invoke-CpaDryRun {
     $latest = Get-CpaLatestArtifact
     Write-CpaLog ('latest: ' + $(if ($latest.Version) { $latest.Version } else { 'unknown' }) + ' ' + $latest.Url + ' (' + $latest.Source + ')')
     Write-CpaLog ('3P config: ' + (Get-CpaSupportDir))
-    Write-CpaLog ('models: ' + (($script:CpaConst.Models | ForEach-Object { $_.name }) -join ', '))
+    Write-CpaLog ('models: ' + (($script:CpaConst.Models | ForEach-Object { $_.name }) -join ', ') + ', ' + $script:CpaConst.FableModel.name + ' (если ключ его открывает)')
+    $dryHome = 'standard'
+    if ($script:Opt.CodeOnly) { $dryHome = 'off' }
+    Write-CpaLog ('desktopHome: ' + $dryHome)
+    if (-not $script:Opt.NoClaudeCode) {
+        Write-CpaLog ('Claude Code: был бы обновлён ' + (Join-Path $env:USERPROFILE '.claude\settings.json') + ' (с копией).')
+    }
     if ($script:Opt.MainModels) {
         Write-CpaLog 'main models:'
         foreach ($m in $script:CpaConst.MainModels) { Write-CpaLog ('  ' + $m.name) }
@@ -1307,9 +1554,22 @@ function Invoke-CpaMain {
 
         $null = Resolve-CpaKey
         Remove-CpaLegacyModel
+        Resolve-CpaFable
         if ($script:Opt.MainModels) { Add-CpaMainModel }
         Stop-CpaApp
         Write-CpaConfig
+        # A problem here must not leave Claude Desktop closed and half configured:
+        # warn and carry on.
+        $claudeCodeOk = $false
+        if (-not $script:Opt.NoClaudeCode) {
+            try {
+                Write-CpaClaudeCodeConfig
+                $claudeCodeOk = $true
+            } catch {
+                Write-CpaWarn ($_.Exception.Message)
+                Write-CpaWarn 'Настройки Claude Code в терминале не записаны. Claude Desktop настроен.'
+            }
+        }
         if ($script:Opt.NoRestart) { Write-CpaLog 'Настройка записана. Claude не запускался (-NoRestart).' }
         else { Start-CpaApp }
         Show-CpaVmPlatformHint
@@ -1319,7 +1579,8 @@ function Invoke-CpaMain {
         Write-CpaLog 'Готово.'
         Write-CpaLog ('Claude Desktop: ' + $app.Version)
         Write-CpaLog ('3P профиль: ' + (Join-Path (Get-CpaSupportDir) 'configLibrary'))
-        Write-CpaLog 'Откройте вкладку Code. Chat по-прежнему требует аккаунт claude.ai.'
+        Write-CpaLog 'Откройте вкладку Code. Если Chat просит войти в claude.ai, работайте во вкладке Code.'
+        if ($claudeCodeOk) { Write-CpaLog 'Claude Code в терминале тоже настроен: команда claude.' }
         Write-CpaLog 'Первый запуск Code может докачивать компоненты — это не вход в аккаунт.'
         return 0
     } catch {

@@ -1,0 +1,224 @@
+#!/usr/bin/env bash
+# Tests for the config files the installer writes: the Claude Desktop profile
+# and ~/.claude/settings.json. Everything happens in a throwaway HOME.
+set -euo pipefail
+
+repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+fake_home="$(mktemp -d)"
+trap 'rm -rf "$fake_home"' EXIT
+
+export HOME="$fake_home"
+export XDG_CONFIG_HOME="$HOME/.config"
+mkdir -p "$HOME"
+
+export CPA_INSTALL_SOURCE_ONLY=1
+# shellcheck source=install.sh
+source "$repo_dir/install.sh"
+# install.sh sets its own EXIT trap; keep the cleanup of the fake HOME too.
+trap 'cleanup; rm -rf "$fake_home"' EXIT
+set +E
+
+fail() { echo "FAIL: $*" >&2; exit 1; }
+mode_of() { python3 -c 'import os,sys; print(format(os.stat(sys.argv[1]).st_mode & 0o777, "o"))' "$1"; }
+
+# A fake key; never printed by a passing test.
+KEY="cpa-test-key-0123456789"
+BASE_URL="https://cpa.example.test"
+
+profile_json() {
+  python3 - "$SUPPORT_DIR" <<'PY'
+import json, os, sys
+lib = os.path.join(sys.argv[1], "configLibrary")
+meta = json.load(open(os.path.join(lib, "_meta.json")))
+print(open(os.path.join(lib, meta["appliedId"] + ".json"), encoding="utf-8").read())
+PY
+}
+
+assert_profile() { # assert_profile <python expression over p>
+  profile_json | python3 -c "
+import json, sys
+p = json.load(sys.stdin)
+assert $1, p
+" || fail "profile check failed: $1"
+}
+
+# --- Claude Desktop profile: the default (standard) ---------------------------
+CODE_ONLY=0 FABLE_OK=1 WITH_EXTENSIONS=0 KEEP_TELEMETRY=0
+write_config >/dev/null
+assert_profile 'p["desktopHome"] == "standard"'
+assert_profile '"chatTabEnabled" not in p and "coworkTabEnabled" not in p'
+assert_profile 'p["inferenceModels"][0]["name"] == "claude-sonnet-5-5"'
+assert_profile '[m["name"] for m in p["inferenceModels"][:4]] == ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-fable-5-2"]'
+assert_profile 'p["inferenceModels"][3]["anthropicFamilyTier"] == "fable"'
+assert_profile 'p["defaultModelEffort"] == "high" and p["alwaysStartWithDefaultModel"] is True'
+assert_profile 'all(p[k] is True for k in ("artifactsEnabled", "artifactsDesignEnabled", "artifactsSlidesEnabled", "artifactsDesignSystemsEnabled", "projectCoordinatorEnabled"))'
+assert_profile 'all(p[k] is True for k in ("disableEssentialTelemetry", "disableNonessentialTelemetry", "disableNonessentialServices"))'
+assert_profile '"isDesktopExtensionEnabled" not in p'
+assert_profile '"disableAutoUpdates" not in p'
+assert_profile 'p["inferenceGatewayBaseUrl"] == "https://cpa.example.test" and p["inferenceGatewayAuthScheme"] == "x-api-key"'
+
+# --- an old profile with the deprecated key is migrated -----------------------
+lib="$SUPPORT_DIR/configLibrary"
+applied="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['appliedId'])" "$lib/_meta.json")"
+python3 - "$lib/$applied.json" <<'PY'
+import json, sys
+p = json.load(open(sys.argv[1]))
+p["chatTabEnabled"] = False
+p["isDesktopExtensionEnabled"] = True  # a user's own choice must not be touched
+json.dump(p, open(sys.argv[1], "w"))
+PY
+inspect_config | grep -q '^deprecated_key: chatTabEnabled' || fail "inspect_config must flag the deprecated key"
+write_config >/dev/null
+assert_profile '"chatTabEnabled" not in p'
+assert_profile 'p["desktopHome"] == "standard"'
+
+# --- options ---------------------------------------------------------------
+CODE_ONLY=1 FABLE_OK=0 WITH_EXTENSIONS=1 KEEP_TELEMETRY=1
+rm -rf "$SUPPORT_DIR"
+write_config >/dev/null
+assert_profile 'p["desktopHome"] == "off"'
+assert_profile 'p["isDesktopExtensionEnabled"] is True'
+assert_profile 'not any(m["name"] == "claude-fable-5-2" for m in p["inferenceModels"])'
+assert_profile '"disableEssentialTelemetry" not in p and "artifactsEnabled" not in p'
+
+# --- the profile file is private -------------------------------------------
+applied="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['appliedId'])" "$lib/_meta.json")"
+perm="$(mode_of "$lib/$applied.json")"
+[[ "$perm" == "600" ]] || fail "profile must be mode 600, got $perm"
+
+# --- Claude Code settings.json ---------------------------------------------
+settings="$CLAUDE_CODE_DIR/settings.json"
+settings_json() { python3 -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))))" "$settings"; }
+assert_settings() {
+  settings_json | python3 -c "
+import json, sys
+s = json.load(sys.stdin)
+assert $1, s
+" || fail "settings check failed: $1"
+}
+
+FABLE_OK=1 KEEP_TELEMETRY=0 DO_CLAUDE_CODE=1
+# 1. A fresh machine gets the full setup.
+write_claude_code_config >/dev/null
+assert_settings 's["env"]["ANTHROPIC_BASE_URL"] == "https://cpa.example.test"'
+assert_settings 's["env"]["ANTHROPIC_AUTH_TOKEN"] == "cpa-test-key-0123456789"'
+assert_settings 's["env"]["ANTHROPIC_DEFAULT_SONNET_MODEL"] == "claude-sonnet-5-5" and s["env"]["ANTHROPIC_DEFAULT_FABLE_MODEL"] == "claude-fable-5-2"'
+assert_settings 's["model"] == "sonnet" and s["fallbackModel"] == ["claude-opus-5-5", "claude-fable-5-2"]'
+assert_settings 's["modelSettings"]["claude-opus-5-5"]["effortLevel"] == "xhigh" and s["modelSettings"]["claude-sonnet-5-5"]["effortLevel"] == "high"'
+assert_settings 's["env"]["DISABLE_TELEMETRY"] == "1" and s["env"]["API_TIMEOUT_MS"] == "600000"'
+assert_settings 's["skipWebFetchPreflight"] is True'
+perm="$(mode_of "$settings")"
+[[ "$perm" == "600" ]] || fail "settings.json must be mode 600, got $perm"
+if command -v jq >/dev/null 2>&1; then
+  assert_settings 's["statusLine"]["command"].endswith("statusline.sh")'
+  [[ -x "$CLAUDE_CODE_DIR/statusline.sh" ]] || fail "statusline.sh must be executable"
+  [[ "$(printf '{"model":{"display_name":"Sonnet 5.5"},"effort":{"level":"high"},"context_window":{"used_percentage":12.4}}' | "$CLAUDE_CODE_DIR/statusline.sh")" == "[Sonnet 5.5 · high] ctx 12%" ]] \
+    || fail "statusline.sh printed an unexpected line"
+fi
+
+# 2. A second run changes nothing but leaves a backup, and is idempotent.
+before="$(settings_json)"
+write_claude_code_config >/dev/null
+[[ "$(settings_json)" == "$before" ]] || fail "a second run must not change settings.json"
+[[ -n "$(find "$CLAUDE_CODE_DIR" -name 'settings.json.bak-cpa-*' | head -1)" ]] || fail "a backup copy must be created"
+
+# 3. The user's own choices survive; CPA address, key and models are rewritten.
+cat > "$settings" <<'JSON'
+{
+  "model": "opus",
+  "theme": "dark",
+  "env": {
+    "ANTHROPIC_BASE_URL": "https://api.anthropic.com",
+    "ANTHROPIC_AUTH_TOKEN": "old-token",
+    "ANTHROPIC_API_KEY": "sk-ant-direct-key-must-not-reach-cpa",
+    "MY_VAR": "keep"
+  },
+  "modelSettings": {"claude-sonnet-5-5": {"effortLevel": "low"}},
+  "statusLine": {"type": "command", "command": "/usr/local/bin/mine.sh"}
+}
+JSON
+write_claude_code_config >/dev/null
+assert_settings 's["model"] == "opus" and s["theme"] == "dark" and s["env"]["MY_VAR"] == "keep"'
+assert_settings 's["modelSettings"]["claude-sonnet-5-5"]["effortLevel"] == "low"'
+assert_settings 's["statusLine"]["command"] == "/usr/local/bin/mine.sh"'
+assert_settings 's["env"]["ANTHROPIC_BASE_URL"] == "https://cpa.example.test" and s["env"]["ANTHROPIC_AUTH_TOKEN"] == "cpa-test-key-0123456789"'
+assert_settings '"ANTHROPIC_API_KEY" not in s["env"]'
+# The direct key is gone from settings.json but kept in the backup copy.
+grep -rq 'sk-ant-direct-key-must-not-reach-cpa' "$CLAUDE_CODE_DIR"/settings.json.bak-cpa-* \
+  || fail "the removed key must stay in the backup copy"
+
+# 4a. An empty file and a file with a BOM are valid.
+: > "$settings"
+write_claude_code_config >/dev/null || fail "an empty settings.json must be accepted"
+assert_settings 's["env"]["ANTHROPIC_BASE_URL"] == "https://cpa.example.test"'
+printf '\xef\xbb\xbf{"theme": "dark"}' > "$settings"
+write_claude_code_config >/dev/null || fail "settings.json with a BOM must be accepted"
+assert_settings 's["theme"] == "dark"'
+
+# 4. A broken settings.json is never overwritten.
+printf '{ not json' > "$settings"
+if write_claude_code_config >/dev/null 2>&1; then fail "a broken settings.json must stop the installer"; fi
+[[ "$(cat "$settings")" == "{ not json" ]] || fail "a broken settings.json must stay untouched"
+
+# 4b. Two runs within one second must not overwrite the first backup.
+rm -f "$CLAUDE_CODE_DIR"/settings.json.bak-cpa-*
+printf '{"theme": "original-user-setting"}' > "$settings"
+write_claude_code_config >/dev/null
+write_claude_code_config >/dev/null
+# The user's setting survives in the live file too, so compare the whole backup.
+found=0
+for b in "$CLAUDE_CODE_DIR"/settings.json.bak-cpa-*; do
+  [[ "$(cat "$b")" == '{"theme": "original-user-setting"}' ]] && found=1
+done
+[[ "$found" -eq 1 ]] || fail "the backup of the user's own settings was overwritten"
+
+# 4c. A server error is not proof that the key can use a model (strict probe).
+KEY="cpa-test-key-0123456789" BASE_URL="https://cpa.example.test"
+curl() { printf '503'; }
+if probe_model "claude-fable-5-2" strict; then fail "a 5xx answer must not enable the model in strict mode"; fi
+probe_model "some-main-alias" || fail "a 5xx answer must stay acceptable in the lenient mode"
+curl() { printf '429'; }
+probe_model "claude-fable-5-2" strict || fail "a 429 answer means the key has access"
+unset -f curl
+
+# 4d. A home folder with a space: the status line command must stay one command.
+if command -v jq >/dev/null 2>&1; then
+  spaced_home="$fake_home/dir with space"
+  mkdir -p "$spaced_home"
+  # A fresh process: CLAUDE_CODE_DIR is read-only once install.sh is sourced.
+  HOME="$spaced_home" XDG_CONFIG_HOME="$spaced_home/.config" CPA_INSTALL_SOURCE_ONLY=1 \
+    bash -c 'source "$1/install.sh"; set +E
+             KEY="cpa-test-key-0123456789" BASE_URL="https://cpa.example.test"
+             FABLE_OK=1 KEEP_TELEMETRY=0 DO_CLAUDE_CODE=1
+             write_claude_code_config >/dev/null' _ "$repo_dir" \
+    || fail "installer failed in a home folder with a space"
+  python3 -I - "$spaced_home/.claude/settings.json" "$spaced_home/.claude/statusline.sh" <<'PY' \
+    || fail "status line command with a space is not a single quoted path"
+import json, shlex, sys
+cmd = json.load(open(sys.argv[1]))["statusLine"]["command"]
+sys.exit(0 if shlex.split(cmd) == [sys.argv[2]] else 1)
+PY
+fi
+
+# 4e. A key that lost Fable access: the installer's own Fable entries go away.
+printf '{}' > "$settings"
+FABLE_OK=1 write_claude_code_config >/dev/null
+assert_settings '"ANTHROPIC_DEFAULT_FABLE_MODEL" in s["env"] and "claude-fable-5-2" in s["fallbackModel"]'
+FABLE_OK=0 write_claude_code_config >/dev/null
+assert_settings '"ANTHROPIC_DEFAULT_FABLE_MODEL" not in s["env"] and "claude-fable-5-2" not in s["fallbackModel"] and "claude-fable-5-2" not in s["modelSettings"]'
+FABLE_OK=1
+
+# 4f. Two profile writes within one second must both succeed.
+write_config >/dev/null || fail "write_config failed"
+write_config >/dev/null || fail "two write_config runs within a second must not collide"
+
+# 5. At most three backup copies are kept.
+printf '{}' > "$settings"
+for _ in 1 2 3 4 5; do sleep 1; write_claude_code_config >/dev/null; done
+[[ "$(find "$CLAUDE_CODE_DIR" -name 'settings.json.bak-cpa-*' | wc -l | tr -d ' ')" -le 3 ]] || fail "too many backup copies"
+
+# The key must never appear in anything the installer prints.
+out="$(write_claude_code_config 2>&1; write_config 2>&1)"
+if grep -q 'cpa-test-key-0123456789' <<<"$out"; then fail "the key was printed"; fi
+
+echo "config tests OK"

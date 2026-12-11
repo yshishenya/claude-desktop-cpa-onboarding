@@ -60,7 +60,7 @@ MAIN_MODELS = [
     },
 ]
 
-# The three base Claude 5.5 models. Their global aliases already exist (alias ==
+# The base Claude models (Opus, Sonnet, Haiku 5.5 and Fable 5.2). Their global aliases already exist (alias ==
 # source), so the script only grants them to keys: no new alias is created.
 CLAUDE_MODELS = [
     {"alias": name, "source": name, "label": label, "tier": tier, "behaves_as": name}
@@ -68,6 +68,7 @@ CLAUDE_MODELS = [
         ("claude-opus-5-5", "Claude Opus 5.5", "opus"),
         ("claude-sonnet-5-5", "Claude Sonnet 5.5", "sonnet"),
         ("claude-haiku-5-5", "Claude Haiku 5.5", "haiku"),
+        ("claude-fable-5-2", "Claude Fable 5.2", "fable"),
     )
 ]
 
