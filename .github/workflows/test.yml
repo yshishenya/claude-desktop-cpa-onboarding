@@ -40,15 +40,10 @@ jobs:
         run: bash install.sh --help
       - name: Tests
         run: bash tests/test-script.sh
-
-  dry-run:
-    runs-on: macos-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - name: Dry run
+      # The installer only runs on macOS, so the real dry run shares this job
+      # instead of taking a second macOS runner.
+      - name: Dry run (macOS)
+        if: runner.os == 'macOS'
         run: bash install.sh --dry-run --no-restart
 
   powershell-lint:
