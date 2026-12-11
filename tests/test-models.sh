@@ -58,7 +58,7 @@ PY
 # The config writer keeps the built-in models first and appends extras.
 KEY='test-key-not-valid'
 BASE_URL='https://cpa.example.test'
-WITH_CHAT=0
+FABLE_OK=0
 write_config >/dev/null
 
 python3 - "$SUPPORT_DIR" <<'PY'

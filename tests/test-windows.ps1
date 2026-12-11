@@ -45,13 +45,21 @@ try {
 
     # --- parsing, encoding and help --------------------------------------------
     $tokens = $null; $errors = $null
-    $null = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$tokens, [ref]$errors)
+    $ast = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$tokens, [ref]$errors)
     Assert-True 'install.ps1 parses without errors' ($errors.Count -eq 0)
+    $paramNames = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
+    foreach ($switchName in @('WithChat', 'CodeOnly', 'WithExtensions', 'KeepTelemetry', 'NoClaudeCode')) {
+        Assert-True ("parameter -$switchName exists") ($paramNames -contains $switchName)
+    }
+    # The deprecated -WithChat is still accepted (it does nothing), so old commands keep working.
+    $accepted = $true
+    try { & ([scriptblock]::Create($text)) -WithChat -CodeOnly -WithExtensions -KeepTelemetry -NoClaudeCode } catch { $accepted = $false }
+    Assert-True 'old and new switches are accepted' $accepted
     $raw = [System.IO.File]::ReadAllBytes($installer)
     Assert-True 'install.ps1 has no BOM (a BOM breaks `irm | iex`)' (-not ($raw[0] -eq 0xEF -and $raw[1] -eq 0xBB -and $raw[2] -eq 0xBF))
 
     $helpText = (& { Show-CpaUsage } 6>&1 | Out-String)
-    foreach ($needle in @('-Check', '-DryRun', '-ConfigureOnly', '-AskKey', '-Yes', '-BaseUrl', '-AddModel', '-RemoveModel', '-ListModels', '-ClaudeOnly', 'CPA_API_KEY', 'irm ', 'scriptblock')) {
+    foreach ($needle in @('-Check', '-DryRun', '-ConfigureOnly', '-AskKey', '-Yes', '-BaseUrl', '-AddModel', '-RemoveModel', '-ListModels', '-ClaudeOnly', '-CodeOnly', '-WithExtensions', '-KeepTelemetry', '-NoClaudeCode', 'desktopHome', 'claude-fable-5-2', 'CPA_API_KEY', 'irm ', 'scriptblock')) {
         Assert-True ("help mentions $needle") ($helpText.Contains($needle))
     }
 
@@ -155,7 +163,7 @@ ManifestType: installer
     Remove-Item -LiteralPath (Join-Path $env:LOCALAPPDATA 'Claude-3p') -Recurse -Force
     $script:CpaKey = 'test-key-1'
     $script:Opt.BaseUrl = 'https://cpa.2brain.pro'
-    $script:Opt.WithChat = $false
+    $script:CpaFableOk = $false
     Write-CpaConfig 6>$null
     $support = Join-Path $env:LOCALAPPDATA 'Claude-3p'
     $meta = Get-Content -Raw -LiteralPath (Join-Path $support 'configLibrary\_meta.json') | ConvertFrom-Json
@@ -172,7 +180,8 @@ ManifestType: installer
     Assert-Equal 'profile auth scheme' $profileData.inferenceGatewayAuthScheme 'x-api-key'
     Assert-Equal 'profile models' ((@($profileData.inferenceModels) | ForEach-Object { $_.name }) -join ',') 'claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5'
     Assert-True 'egress hosts is a JSON array' ($profileText -match '"coworkEgressAllowedHosts":\s*\[\s*"\*"\s*\]')
-    Assert-Equal 'chat tab disabled' ([string]$profileData.chatTabEnabled) 'False'
+    Assert-Equal 'desktopHome is standard by default' $profileData.desktopHome 'standard'
+    Assert-True 'the deprecated chatTabEnabled is not written' (-not $profileData.PSObject.Properties['chatTabEnabled'])
     Assert-Equal 'deploymentMode' $desktop.deploymentMode '3p'
     Assert-Equal 'sidebar mode seeded' $desktop.preferences.sidebarMode 'code'
     $firstBytes = [System.IO.File]::ReadAllBytes($profilePath)
@@ -197,6 +206,68 @@ ManifestType: installer
     Assert-Equal 'config state: base matches' $state.base_matches 'yes'
     Assert-Equal 'config state: key kind' $state.key_kind 'direct'
     Assert-Equal 'config state: deploymentMode' $state.deploymentMode '3p'
+    Assert-Equal 'config state: desktop_home' $state.desktop_home 'standard'
+    Assert-Equal 'config state: default_effort' $state.default_effort 'high'
+    Assert-True 'config state: no deprecated key on a fresh profile' (-not $state.Contains('deprecated_key'))
+
+    # --- Claude Desktop profile settings (mirrors tests/test-config.sh) ----------------
+    function Get-TestProfile {
+        $m = Get-Content -Raw -LiteralPath (Join-Path $support 'configLibrary\_meta.json') | ConvertFrom-Json
+        return (Get-Content -Raw -LiteralPath (Join-Path $support ('configLibrary\' + $m.appliedId + '.json')) | ConvertFrom-Json)
+    }
+    function Test-FlagSet {
+        param($Object, [string[]]$Names)
+        foreach ($n in $Names) { if ($Object.$n -ne $true) { return $false } }
+        return $true
+    }
+    $script:CpaKey = 'test-key-1'
+    $script:CpaFableOk = $true
+    Write-CpaConfig 6>$null
+    $p = Get-TestProfile
+    Assert-Equal 'default: desktopHome is standard' $p.desktopHome 'standard'
+    Assert-True 'default: no chatTabEnabled or coworkTabEnabled' (-not ($p.PSObject.Properties['chatTabEnabled'] -or $p.PSObject.Properties['coworkTabEnabled'] -or $p.PSObject.Properties['chatAdvancedFileAnalysisEnabled']))
+    Assert-Equal 'default: model order with Fable' ((@($p.inferenceModels) | ForEach-Object { $_.name }) -join ',') 'claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5,claude-fable-5-2'
+    $fableEntry = @($p.inferenceModels)[3]
+    Assert-Equal 'default: Fable tier' $fableEntry.anthropicFamilyTier 'fable'
+    Assert-Equal 'default: Fable label' $fableEntry.labelOverride 'Claude Fable 5.2'
+    Assert-Equal 'default: Fable has no 1M context' ([string]$fableEntry.supports1m) 'False'
+    Assert-Equal 'default: effort is high' $p.defaultModelEffort 'high'
+    Assert-Equal 'default: always start with the default model' ([string]$p.alwaysStartWithDefaultModel) 'True'
+    Assert-True 'default: artifacts and project coordinator are on' (Test-FlagSet $p @('artifactsEnabled', 'artifactsDesignEnabled', 'artifactsSlidesEnabled', 'artifactsDesignSystemsEnabled', 'projectCoordinatorEnabled'))
+    Assert-True 'default: telemetry is blocked' (Test-FlagSet $p @('disableEssentialTelemetry', 'disableNonessentialTelemetry', 'disableNonessentialServices'))
+    Assert-True 'default: extensions are never switched on' (-not $p.PSObject.Properties['isDesktopExtensionEnabled'])
+    Assert-True 'default: auto-updates are never touched' (-not $p.PSObject.Properties['disableAutoUpdates'])
+    Assert-Equal 'default: auth scheme' $p.inferenceGatewayAuthScheme 'x-api-key'
+
+    # An old profile with the deprecated key is migrated; a user's own extension choice stays.
+    Set-CpaProp $p 'isDesktopExtensionEnabled' $true
+    $p | Add-Member -NotePropertyName 'chatTabEnabled' -NotePropertyValue $false
+    Write-CpaJsonFile $profilePath $p
+    $state = Get-CpaConfigState
+    Assert-True 'old profile: the deprecated key is flagged' ($state.Contains('deprecated_key') -and ([string]$state['deprecated_key']).StartsWith('chatTabEnabled'))
+    Write-CpaConfig 6>$null
+    $p = Get-TestProfile
+    Assert-True 'old profile: chatTabEnabled is removed' (-not $p.PSObject.Properties['chatTabEnabled'])
+    Assert-Equal 'old profile: desktopHome is standard' $p.desktopHome 'standard'
+    Assert-Equal 'old profile: the extension choice is kept' ([string]$p.isDesktopExtensionEnabled) 'True'
+
+    # -CodeOnly, -WithExtensions, -KeepTelemetry and no Fable, on a fresh profile.
+    $script:Opt.CodeOnly = $true; $script:Opt.WithExtensions = $true; $script:Opt.KeepTelemetry = $true
+    $script:CpaFableOk = $false
+    Remove-Item -LiteralPath $support -Recurse -Force
+    Write-CpaConfig 6>$null
+    $p = Get-TestProfile
+    Assert-Equal '-CodeOnly: desktopHome is off' $p.desktopHome 'off'
+    Assert-Equal '-WithExtensions: extensions are on' ([string]$p.isDesktopExtensionEnabled) 'True'
+    Assert-True 'no Fable when the key cannot use it' (-not (@($p.inferenceModels) | Where-Object { $_.name -eq 'claude-fable-5-2' }))
+    Assert-True '-KeepTelemetry: no telemetry keys' (-not ($p.PSObject.Properties['disableEssentialTelemetry'] -or $p.PSObject.Properties['disableNonessentialTelemetry'] -or $p.PSObject.Properties['disableNonessentialServices']))
+    Assert-True '-CodeOnly: no artifacts keys' (-not ($p.PSObject.Properties['artifactsEnabled'] -or $p.PSObject.Properties['projectCoordinatorEnabled']))
+    Assert-Equal '-CodeOnly: effort is still high' $p.defaultModelEffort 'high'
+
+    # Back to the defaults for the tests below (the profile was recreated: find it again).
+    $script:Opt.CodeOnly = $false; $script:Opt.WithExtensions = $false; $script:Opt.KeepTelemetry = $false
+    $meta = Get-Content -Raw -LiteralPath (Join-Path $support 'configLibrary\_meta.json') | ConvertFrom-Json
+    $profilePath = Join-Path $support ('configLibrary\' + $meta.appliedId + '.json')
 
     # --- key input ---------------------------------------------------------------------
     # This file is ASCII only: build the lookalike with a character code.
@@ -324,6 +395,169 @@ ManifestType: installer
     Assert-True '-ListModels shows Claude models' ($listing.Contains('claude-sonnet-5-5') -and $listing.Contains('Claude-Opus-4-8'))
     # This file has no BOM, so it must stay ASCII (Windows PowerShell 5.1 reads it as ANSI).
     Assert-True '-ListModels counts the other models' ($listing -match ': 1\. ')
+
+    # --- Fable 5.2 probe (the HTTP layer is stubbed above) -------------------------------
+    $script:stubStatus = @{ 'claude-fable-5-2' = 200 }
+    Resolve-CpaFable 6>$null
+    Assert-True 'Fable probe: a working alias is accepted' $script:CpaFableOk
+    $script:stubStatus = @{ 'claude-fable-5-2' = 429 }
+    Resolve-CpaFable 6>$null
+    Assert-True 'Fable probe: a rate limit still counts as access' $script:CpaFableOk
+    $script:stubStatus = @{}
+    $said = (& { Resolve-CpaFable } 6>&1 | Out-String)
+    Assert-True 'Fable probe: no access means no Fable' (-not $script:CpaFableOk)
+    Assert-True 'Fable probe: the user is told' ($said.Contains('WARN') -and $said.Contains('claude-fable-5-2'))
+
+    # --- Claude Code settings (%USERPROFILE%\.claude\settings.json) ------------------------
+    $ccDir = Join-Path $env:USERPROFILE '.claude'
+    $ccPath = Join-Path $ccDir 'settings.json'
+    $ccKey = 'cpa-test-key-0123456789'
+    function Get-TestBackupCount {
+        return @(Get-ChildItem -LiteralPath $ccDir -File -Filter 'settings.json.bak-cpa-*').Count
+    }
+    function Get-TestSetting {
+        return (Get-Content -Raw -LiteralPath $ccPath | ConvertFrom-Json)
+    }
+    # Earlier tests left their own files here.
+    Get-ChildItem -LiteralPath $ccDir -Force | Remove-Item -Recurse -Force
+    $script:CpaKey = $ccKey
+    $script:Opt.BaseUrl = 'https://cpa.example.test'
+    $script:CpaFableOk = $true
+
+    # 1. A fresh machine gets the full setup.
+    $said = (& { Write-CpaClaudeCodeConfig } 6>&1 | Out-String)
+    $s = Get-TestSetting
+    Assert-Equal 'claude code: base url' $s.env.ANTHROPIC_BASE_URL 'https://cpa.example.test'
+    Assert-Equal 'claude code: token is the CPA key' $s.env.ANTHROPIC_AUTH_TOKEN $ccKey
+    Assert-Equal 'claude code: sonnet model' $s.env.ANTHROPIC_DEFAULT_SONNET_MODEL 'claude-sonnet-5-5'
+    Assert-Equal 'claude code: opus model' $s.env.ANTHROPIC_DEFAULT_OPUS_MODEL 'claude-opus-5-5'
+    Assert-Equal 'claude code: haiku model' $s.env.ANTHROPIC_DEFAULT_HAIKU_MODEL 'claude-haiku-5-5'
+    Assert-Equal 'claude code: small fast model' $s.env.ANTHROPIC_SMALL_FAST_MODEL 'claude-haiku-5-5'
+    Assert-Equal 'claude code: Fable model' $s.env.ANTHROPIC_DEFAULT_FABLE_MODEL 'claude-fable-5-2'
+    Assert-Equal 'claude code: default model' $s.model 'sonnet'
+    Assert-Equal 'claude code: fallback models' (@($s.fallbackModel) -join ',') 'claude-opus-5-5,claude-fable-5-2'
+    Assert-Equal 'claude code: opus effort' ($s.modelSettings.'claude-opus-5-5'.effortLevel) 'xhigh'
+    Assert-Equal 'claude code: sonnet effort' ($s.modelSettings.'claude-sonnet-5-5'.effortLevel) 'high'
+    Assert-Equal 'claude code: Fable effort' ($s.modelSettings.'claude-fable-5-2'.effortLevel) 'xhigh'
+    Assert-Equal 'claude code: telemetry off' $s.env.DISABLE_TELEMETRY '1'
+    Assert-Equal 'claude code: timeout' $s.env.API_TIMEOUT_MS '600000'
+    Assert-Equal 'claude code: web fetch preflight skipped' ([string]$s.skipWebFetchPreflight) 'True'
+    Assert-Equal 'claude code: thinking on' ([string]$s.alwaysThinkingEnabled) 'True'
+    Assert-Equal 'claude code: thinking summaries on' ([string]$s.showThinkingSummaries) 'True'
+    Assert-True 'claude code: no status line on Windows' (-not $s.PSObject.Properties['statusLine'])
+    Assert-True 'claude code: fallbackModel is a JSON array' ((Get-Content -Raw -LiteralPath $ccPath) -match '"fallbackModel":\s*\[')
+    $ccBytes = [System.IO.File]::ReadAllBytes($ccPath)
+    Assert-True 'claude code: settings.json has no BOM' (-not ($ccBytes[0] -eq 0xEF -and $ccBytes[1] -eq 0xBB))
+    Assert-True 'claude code: a fresh file needs no backup' ((Get-TestBackupCount) -eq 0)
+    Assert-True 'claude code: the key is never printed' (-not $said.Contains($ccKey))
+
+    # 2. A second run changes nothing but leaves a backup copy.
+    $before = Get-Content -Raw -LiteralPath $ccPath
+    Write-CpaClaudeCodeConfig 6>$null
+    Assert-True 'claude code: a second run does not change settings.json' ((Get-Content -Raw -LiteralPath $ccPath) -eq $before)
+    Assert-True 'claude code: a backup copy is created' ((Get-TestBackupCount) -ge 1)
+
+    # 3. The user's own choices survive; the CPA address, key and models are rewritten.
+    Write-TestFile $ccPath ('{"model":"opus","theme":"dark",' +
+        '"env":{"ANTHROPIC_BASE_URL":"https://api.anthropic.com","ANTHROPIC_AUTH_TOKEN":"old-token",' +
+        '"ANTHROPIC_API_KEY":"sk-ant-direct-key-must-not-reach-cpa","MY_VAR":"keep"},' +
+        '"modelSettings":{"claude-sonnet-5-5":{"effortLevel":"low"}},' +
+        '"statusLine":{"type":"command","command":"C:/tools/mine.cmd"}}')
+    $said = (& { Write-CpaClaudeCodeConfig } 6>&1 | Out-String)
+    $s = Get-TestSetting
+    Assert-Equal 'claude code: the user model stays' $s.model 'opus'
+    Assert-Equal 'claude code: unknown settings stay' $s.theme 'dark'
+    Assert-Equal 'claude code: unknown env values stay' $s.env.MY_VAR 'keep'
+    Assert-Equal 'claude code: the user effort stays' ($s.modelSettings.'claude-sonnet-5-5'.effortLevel) 'low'
+    Assert-Equal 'claude code: effort is still added where missing' ($s.modelSettings.'claude-opus-5-5'.effortLevel) 'xhigh'
+    Assert-Equal 'claude code: the user status line stays' $s.statusLine.command 'C:/tools/mine.cmd'
+    Assert-Equal 'claude code: base url is rewritten to CPA' $s.env.ANTHROPIC_BASE_URL 'https://cpa.example.test'
+    Assert-Equal 'claude code: token is rewritten to the CPA key' $s.env.ANTHROPIC_AUTH_TOKEN $ccKey
+    Assert-True 'claude code: a key for another service is removed' (-not $s.env.PSObject.Properties['ANTHROPIC_API_KEY'])
+    Assert-True 'claude code: the removal is mentioned' ($said.Contains('ANTHROPIC_API_KEY'))
+    Assert-True 'claude code: the removed key is not printed' (-not $said.Contains('sk-ant-direct-key-must-not-reach-cpa'))
+    $inBackup = @(Get-ChildItem -LiteralPath $ccDir -File -Filter 'settings.json.bak-cpa-*' | Where-Object { (Get-Content -Raw -LiteralPath $_.FullName).Contains('sk-ant-direct-key-must-not-reach-cpa') })
+    Assert-True 'claude code: the removed key stays in a backup copy' ($inBackup.Count -ge 1)
+
+    # A key that equals the CPA key is not "another service": it stays.
+    Write-TestFile $ccPath ('{"env":{"ANTHROPIC_API_KEY":"' + $ccKey + '"}}')
+    Write-CpaClaudeCodeConfig 6>$null
+    $s = Get-TestSetting
+    Assert-Equal 'claude code: ANTHROPIC_API_KEY equal to the CPA key stays' $s.env.ANTHROPIC_API_KEY $ccKey
+
+    # 4. A broken settings.json (or one that is not a JSON object) is never touched.
+    foreach ($broken in @('{ not json', '[1, 2]', '"text"', 'null')) {
+        Write-TestFile $ccPath $broken
+        $backupsBefore = Get-TestBackupCount
+        $message = ''
+        try { Write-CpaClaudeCodeConfig 6>$null } catch { $message = $_.Exception.Message }
+        Assert-True ("claude code: refuses a broken file ($broken)") ($message.Contains('settings.json'))
+        Assert-Equal ("claude code: the broken file stays untouched ($broken)") ([System.IO.File]::ReadAllText($ccPath)) $broken
+        Assert-True ("claude code: no backup for a refused file ($broken)") ((Get-TestBackupCount) -eq $backupsBefore)
+    }
+
+    # 4a. An empty settings.json counts as an empty object.
+    Write-TestFile $ccPath ''
+    Write-CpaClaudeCodeConfig 6>$null
+    $s = Get-TestSetting
+    Assert-Equal 'claude code: an empty settings.json is accepted' $s.env.ANTHROPIC_BASE_URL 'https://cpa.example.test'
+
+    # 5. At most three backup copies are kept (the newest ones).
+    Get-ChildItem -LiteralPath $ccDir -File -Filter 'settings.json.bak-cpa-*' | Remove-Item -Force
+    Write-TestFile $ccPath '{}'
+    foreach ($i in 1..5) { Write-TestFile (Join-Path $ccDir ('settings.json.bak-cpa-20200101-00000' + $i)) '{}' }
+    Write-CpaClaudeCodeConfig 6>$null
+    Assert-Equal 'claude code: three backup copies are kept' (Get-TestBackupCount) 3
+    Assert-True 'claude code: the oldest copies are removed' (-not (Test-Path -LiteralPath (Join-Path $ccDir 'settings.json.bak-cpa-20200101-000001')))
+    Assert-True 'claude code: the newest old copy is kept' (Test-Path -LiteralPath (Join-Path $ccDir 'settings.json.bak-cpa-20200101-000005'))
+
+    # 6. Options: no Fable, -KeepTelemetry.
+    Remove-Item -LiteralPath $ccPath -Force
+    $script:CpaFableOk = $false
+    $script:Opt.KeepTelemetry = $true
+    Write-CpaClaudeCodeConfig 6>$null
+    $s = Get-TestSetting
+    Assert-True 'claude code: no Fable model without access' (-not $s.env.PSObject.Properties['ANTHROPIC_DEFAULT_FABLE_MODEL'] -and -not $s.modelSettings.PSObject.Properties['claude-fable-5-2'])
+    Assert-True 'claude code: a single fallback is still a JSON array' ((Get-Content -Raw -LiteralPath $ccPath) -match '"fallbackModel":\s*\[\s*"claude-opus-5-5"\s*\]')
+    Assert-True 'claude code: -KeepTelemetry leaves DISABLE_TELEMETRY unset' (-not $s.env.PSObject.Properties['DISABLE_TELEMETRY'])
+    $script:Opt.KeepTelemetry = $false
+
+    # The key never appears in what the installer prints.
+    $script:CpaFableOk = $true
+    $said = (& { Write-CpaClaudeCodeConfig; Write-CpaConfig } 6>&1 | Out-String)
+    Assert-True 'the key is never printed by the config writers' (-not $said.Contains($ccKey))
+
+    # --- -Check: new profile lines, the deprecated key and the Claude Code section ----------
+    function Get-CpaInstalledApp { return @{ Kind = 'msix'; Version = [version]'1.2.3'; Path = 'C:\fake'; Package = $null } }
+    function Get-CpaLatestArtifact { return @{ Version = $null; Url = 'https://example.test/Claude.msix'; Sha256 = $null; Source = 'test' } }
+    function Get-CpaVmPlatformState { return 'enabled' }
+    function Get-CpaAppProcess { return @() }
+    $script:Opt.BaseUrl = 'https://cpa.2brain.pro'
+    $script:Opt.Key = ''
+    $script:Opt.Check = $true
+    $script:CpaKey = 'new-key'
+    Write-CpaConfig 6>$null
+    Write-CpaClaudeCodeConfig 6>$null
+    $script:checkRc = $null
+    $checkText = (& { $script:checkRc = Invoke-CpaCheck } 6>&1 | Out-String)
+    Assert-Equal 'check: a healthy setup passes' $script:checkRc 0
+    Assert-True 'check: prints desktop_home' ($checkText -match 'desktop_home: standard')
+    Assert-True 'check: prints default_effort' ($checkText -match 'default_effort: high')
+    Assert-True 'check: no chat_tab_enabled line any more' (-not $checkText.Contains('chat_tab_enabled'))
+    Assert-True 'check: no deprecated_key line on a clean profile' (-not $checkText.Contains('deprecated_key'))
+    Assert-True 'check: shows the Claude Code section' ($checkText.Contains('== Claude Code'))
+    Assert-True 'check: Claude Code base url matches' ($checkText -match 'base_url_matches: yes')
+    Assert-True 'check: Claude Code token is present' ($checkText -match 'token_present: yes')
+    Assert-True 'check: Claude Code model is shown' ($checkText -match 'model: sonnet')
+    Assert-True 'check: the key is never printed' (-not $checkText.Contains('new-key'))
+
+    $p = Get-TestProfile
+    $p | Add-Member -NotePropertyName 'chatTabEnabled' -NotePropertyValue $false
+    Write-CpaJsonFile $profilePath $p
+    $checkText = (& { $script:checkRc = Invoke-CpaCheck } 6>&1 | Out-String)
+    Assert-True 'check: flags the deprecated key' ($checkText -match 'deprecated_key: chatTabEnabled')
+    Assert-Equal 'check: fails while the deprecated key is in the profile' $script:checkRc 1
+    $script:Opt.Check = $false
 
     # --- README: the Windows key check command ----------------------------------------
     # Run the command exactly as printed in README, with Read-Host and Invoke-WebRequest

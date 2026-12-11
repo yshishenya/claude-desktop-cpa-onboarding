@@ -55,7 +55,7 @@ for name, _label, _behaves in specs:
 sources = {m["alias"]: m["source"] for m in ns["MAIN_MODELS"]}
 assert sources["sonnet-terra-6-1-claude-code"] == "gpt-6.1-terra"
 claude = {m["alias"] for m in ns["CLAUDE_MODELS"]}
-assert claude == {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"}, claude
+assert claude == {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"}, claude
 PY
 python3 -I "$repo_dir/tests/test-sync-models.py" || fail "sync script test failed"
 grep -q 'APP_TEAM_ID="Q6L2SF6YDW"' "$installer" || fail "Anthropic Team ID check is missing"
@@ -162,6 +162,7 @@ out="$( ( validate_key() { [[ "$1" == "new-key" ]]; }; have_tty() { return 0; }
 expect "rejected stored key falls back to a prompt" "$out" "new-key|interactive"
 
 bash "$repo_dir/tests/test-models.sh"
+bash "$repo_dir/tests/test-config.sh"
 
 # --- key input: paste artifacts are cleaned, rejections are explained ---------
 [[ "$(clean_key $'\033[200~  sk-abc-123 \t\033[201~\r')" == "sk-abc-123" ]] \
