@@ -5,6 +5,13 @@
 
 ## [Не выпущено]
 
+## [1.2.1] — 2026-12-11
+
+### Добавлено
+
+- Встроенный браузер Claude Desktop (`builtinBrowserEnabled`) и контекст 1M
+  там, где модель его поддерживает (`modelPrefer1mContext`).
+
 ## [1.2.0] — 2026-12-11
 
 ### Добавлено
@@ -54,7 +61,8 @@
 
 - Первый выпуск: установщик Claude Desktop для macOS с подключением к CPA.
 
-[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.0...HEAD
+[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/tag/v1.0.0

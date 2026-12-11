@@ -52,6 +52,7 @@ assert_profile '[m["name"] for m in p["inferenceModels"][:4]] == ["claude-sonnet
 assert_profile 'p["inferenceModels"][3]["anthropicFamilyTier"] == "fable"'
 assert_profile 'p["defaultModelEffort"] == "high" and p["alwaysStartWithDefaultModel"] is True'
 assert_profile 'all(p[k] is True for k in ("artifactsEnabled", "artifactsDesignEnabled", "artifactsSlidesEnabled", "artifactsDesignSystemsEnabled", "projectCoordinatorEnabled"))'
+assert_profile 'p["builtinBrowserEnabled"] is True and p["modelPrefer1mContext"] is True'
 assert_profile 'all(p[k] is True for k in ("disableEssentialTelemetry", "disableNonessentialTelemetry", "disableNonessentialServices"))'
 assert_profile '"isDesktopExtensionEnabled" not in p'
 assert_profile '"disableAutoUpdates" not in p'

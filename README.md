@@ -135,7 +135,8 @@ Claude Sonnet 5.5, Opus 5.5, Haiku 5.5 (и Fable 5.2, если ваш ключ �
 - Выбрал **Sonnet 5.5** моделью по умолчанию и уровень усилий **high**. Для
   Opus и Fable в Claude Code уровень усилий выше: **xhigh**.
 - Включил в Claude Desktop режим **standard**: Code, Chat, анализ файлов, Cowork,
-  Artifacts (с Design и Slides) и Project coordinator.
+  Artifacts (с Design и Slides), Project coordinator и **встроенный браузер**.
+  Для моделей, которые это умеют, включён контекст 1M.
 - Отключил отправку статистики использования и отчётов об ошибках в Anthropic.
 - Оставил **автообновления** включёнными: Claude обновляется сам.
 - Записал настройки Claude Code в терминале. Ваши прежние настройки в этом
@@ -416,7 +417,8 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 моделей: `desktopHome` (`standard` или `off`), `defaultModelEffort: high`,
 `alwaysStartWithDefaultModel: true`, при `standard` ещё `artifactsEnabled`,
 `artifactsDesignEnabled`, `artifactsSlidesEnabled`,
-`artifactsDesignSystemsEnabled` и `projectCoordinatorEnabled`, а также
+`artifactsDesignSystemsEnabled` и `projectCoordinatorEnabled`, всегда
+`builtinBrowserEnabled` и `modelPrefer1mContext`, а также
 `disableEssentialTelemetry`, `disableNonessentialTelemetry` и
 `disableNonessentialServices` (без `--keep-telemetry`). Устаревшие
 `chatTabEnabled`, `coworkTabEnabled` и `chatAdvancedFileAnalysisEnabled`
@@ -424,6 +426,11 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 трогаются. «Block nonessential services» отключает значки коннекторов и
 размещённые превью и виджеты MCP Apps; сами Artifacts при этом показываются
 локально.
+
+**Встроенный браузер.** Страницы открываются на вашем компьютере, входы на
+сайты остаются на нём. Перед открытием публичного сайта Claude Desktop сверяет
+его адрес (без параметров) со списком безопасных сайтов Anthropic на
+`releases.claude.com`. Адреса из локальной сети туда не отправляются.
 
 **Что записывается в `~/.claude/settings.json`.** Всегда: `ANTHROPIC_BASE_URL`,
 `ANTHROPIC_AUTH_TOKEN` и модели по умолчанию для Opus, Sonnet, Haiku (и Fable).
