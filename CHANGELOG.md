@@ -1,0 +1,60 @@
+# История изменений
+
+Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
+версии — по [семантическому версионированию](https://semver.org/lang/ru/).
+
+## [Не выпущено]
+
+## [1.2.0] — дата выпуска будет указана при публикации
+
+### Добавлено
+
+- Настройка **Claude Code в терминале**: установщик записывает адрес CPA, ключ,
+  модели по умолчанию, уровни усилий по моделям и запасные модели в
+  `~/.claude/settings.json`. Прежние настройки пользователя сохраняются, перед
+  правкой делается копия `settings.json.bak-cpa-*` (три последние).
+- Модель **Claude Fable 5.2**: добавляется в список, если ключ её открывает.
+  Скрипт для администратора теперь выдаёт её ключам вместе с остальными
+  моделями Claude.
+- Настройки Claude Desktop: Sonnet 5.5 всегда по умолчанию, уровень усилий
+  `high`, Artifacts с Design и Slides, Project coordinator, блокировка
+  телеметрии.
+- Параметры `--code-only`, `--with-extensions`, `--keep-telemetry`,
+  `--no-claude-code` (на Windows: `-CodeOnly`, `-WithExtensions`,
+  `-KeepTelemetry`, `-NoClaudeCode`).
+- Тесты настроек: `tests/test-config.sh`.
+- Автоматическая сборка выпуска по тегу `v*`, файл `CHANGELOG.md`,
+  `CONTRIBUTING.md`, `CODEOWNERS`.
+
+### Изменено
+
+- Вместо устаревшего `chatTabEnabled` в профиль записывается `desktopHome`
+  (`standard`, с `--code-only` — `off`). Устаревшие ключи удаляются из профиля:
+  Claude Desktop перестаёт их принимать 2026-12-17.
+- По умолчанию включён режим `standard`: Chat, анализ файлов и Cowork доступны
+  вместе с Code. Параметр `--with-chat` оставлен для совместимости и ничего не
+  делает.
+- README переписан для обычных пользователей. Команды установки берут скрипт из
+  выпуска (`releases/latest`), а не из ветки `main`.
+
+### Важно при обновлении
+
+- Расширения Claude Desktop по умолчанию выключены. Включить: `--with-extensions`.
+- Чтобы Fable 5.2 попала в список, её нужно выдать ключу на сервере
+  (`scripts/sync-cpa-main-models.py`).
+
+## [1.1.0] — 2026-11-22
+
+- Установщик для Windows (`install.ps1`).
+- Основные модели GPT 6.x с понятными alias для Claude Code.
+- Диагностика ключа: очистка вставки и понятное объяснение отказа (HTTP 401).
+- Скрипт для администратора: выдача и отзыв alias.
+
+## [1.0.0] — 2026-11-22
+
+- Первый выпуск: установщик Claude Desktop для macOS с подключением к CPA.
+
+[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.1.0...HEAD
+[1.2.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/tag/v1.0.0

@@ -1,4 +1,4 @@
-# Claude Desktop через CPA
+# Claude на вашем компьютере: настройка за 5 минут
 
 [![Проверка установщиков](https://github.com/yshishenya/claude-desktop-cpa-onboarding/actions/workflows/test.yml/badge.svg)](https://github.com/yshishenya/claude-desktop-cpa-onboarding/actions/workflows/test.yml)
 [![Релиз](https://img.shields.io/github/v/release/yshishenya/claude-desktop-cpa-onboarding?label=версия)](https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest)
@@ -6,19 +6,35 @@
 [![macOS](https://img.shields.io/badge/macOS-13%2B-000000?logo=apple)](#macos)
 [![Лицензия: MIT](https://img.shields.io/badge/лицензия-MIT-blue)](LICENSE)
 
-Установщик ставит **Claude Desktop** и подключает его к серверу **CPA**.
-Нужно выполнить одну команду и один раз ввести выданный вам ключ.
-**Входить в аккаунт claude.ai не нужно.** Работать можно во вкладке **Code**.
-Вкладке **Chat** по-прежнему нужен личный аккаунт claude.ai.
+Это помощник, который сам устанавливает и настраивает **Claude** на вашем
+компьютере. Вам нужно вставить одну команду и один раз ввести свой ключ.
+Дальше всё делается автоматически.
 
-## Выберите вашу систему
+**Что вы получите**
 
-| Если у вас | Перейдите к инструкции |
+- Приложение **Claude Desktop**: вкладка **Code** для работы с кодом и файлами,
+  а также Chat, Cowork и Artifacts (макеты и презентации).
+- **Claude Code** в терминале (команда `claude`) с теми же настройками.
+- Готовый список моделей: **Sonnet 5.5** (по умолчанию), **Opus 5.5**,
+  **Haiku 5.5**, **Fable 5.2** и модели GPT.
+- Всё работает через сервер вашей команды (он называется **CPA**). Заводить
+  свой аккаунт на claude.ai **не нужно**.
+
+## С чего начать
+
+1. Получите **ключ** у администратора CPA. Без ключа установка не пройдёт.
+2. Выберите свою систему:
+
+| Если у вас | Инструкция |
 |---|---|
-| Компьютер с Windows 10 или 11 | [Настройка Windows](#windows) |
-| MacBook, iMac или Mac mini (macOS 13 или новее) | [Настройка macOS](#macos) |
+| Компьютер с Windows 10 или 11 | [Windows](#windows) |
+| MacBook, iMac или Mac mini (macOS 13 или новее) | [macOS](#macos) |
 
-Понадобятся ключ CPA ([где взять](#где-взять-ключ)) и интернет.
+Нужен только интернет. Установка занимает несколько минут.
+
+> [!WARNING]
+> Ключ — это ваш личный пароль к CPA. Не отправляйте его в чат или письмо,
+> не вставляйте в обращения на GitHub и не делайте с ним снимков экрана.
 
 ---
 
@@ -28,36 +44,33 @@
 
 1. Нажмите кнопку **Пуск**.
 2. Напечатайте `PowerShell`.
-3. Откройте **Windows PowerShell**.
+3. Откройте **Windows PowerShell** (значок на синем фоне).
 
-Запускать от имени администратора не нужно.
+Запускать от имени администратора не нужно. «Командная строка» (`cmd`) не
+подойдёт: нужен именно PowerShell.
 
-> [!NOTE]
-> Не используйте «Командную строку» (`cmd`). Нужен именно **PowerShell**
-> с синим значком.
+### Шаг 2. Вставьте команду
 
-### Шаг 2. Скопируйте и запустите команду
+Скопируйте строку целиком, вставьте её в окно (<kbd>Ctrl</kbd> + <kbd>V</kbd>)
+и нажмите <kbd>Enter</kbd>:
 
 ```powershell
-irm https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.ps1 | iex
+irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1 | iex
 ```
-
-Вставьте строку в PowerShell сочетанием <kbd>Ctrl</kbd> + <kbd>V</kbd> и
-нажмите <kbd>Enter</kbd>.
 
 ### Шаг 3. Введите ключ
 
-Когда скрипт попросит `CPA API key`, вставьте ключ и нажмите <kbd>Enter</kbd>.
-Вместо ключа на экране будут звёздочки или пустота — это нормально.
+Когда появится строка `CPA API key`, вставьте ключ и нажмите <kbd>Enter</kbd>.
+Букв на экране не будет: так и должно быть.
 
 Если ключ уже есть в настройках Claude Code или Codex, скрипт найдёт его сам и
 не спросит.
 
-### Шаг 4. Дождитесь «Готово.»
+### Шаг 4. Дождитесь слова «Готово»
 
-Установка занимает несколько минут: пакет весит около 300 МБ. В конце
+Пакет весит около 300 МБ, поэтому ждать нужно несколько минут. В конце
 откроется Claude. Перейдите на вкладку **Code**: в списке моделей будут
-Claude Sonnet 5.5, Opus 5.5 и Haiku 5.5.
+Claude Sonnet 5.5, Opus 5.5, Haiku 5.5 (и Fable 5.2, если ваш ключ её открывает).
 
 ---
 
@@ -66,70 +79,116 @@ Claude Sonnet 5.5, Opus 5.5 и Haiku 5.5.
 ### Шаг 1. Откройте Терминал
 
 1. Нажмите <kbd>Command</kbd> + <kbd>Пробел</kbd>.
-2. Напечатайте `Терминал`.
-3. Нажмите <kbd>Enter</kbd>.
+2. Напечатайте `Терминал` и нажмите <kbd>Enter</kbd>.
 
-### Шаг 2. Скопируйте и запустите команду
+### Шаг 2. Вставьте команду
+
+Скопируйте строку целиком, вставьте её в окно (<kbd>Command</kbd> + <kbd>V</kbd>)
+и нажмите <kbd>Enter</kbd>:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.sh | bash
+curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.sh | bash
 ```
-
-Вставьте строку в Терминал сочетанием <kbd>Command</kbd> + <kbd>V</kbd> и
-нажмите <kbd>Enter</kbd>.
 
 ### Шаг 3. Введите ключ
 
-Когда скрипт попросит `CPA API key`, вставьте ключ и нажмите <kbd>Enter</kbd>.
-Символы **не отображаются** — это нормально.
+Когда появится строка `CPA API key`, вставьте ключ и нажмите <kbd>Enter</kbd>.
+Символов на экране не будет: так и должно быть.
 
 Если скрипт попросит пароль, введите пароль от вашего Mac. Он нужен, только
-если учётная запись не может сама ставить программы.
+если вашей учётной записи нельзя самой ставить программы.
 
 Если ключ уже есть в настройках Claude Code или Codex, скрипт найдёт его сам и
 не спросит.
 
-### Шаг 4. Дождитесь «Готово.»
+### Шаг 4. Дождитесь слова «Готово»
 
 В конце откроется Claude. Перейдите на вкладку **Code**: в списке моделей будут
-Claude Sonnet 5.5, Opus 5.5 и Haiku 5.5.
+Claude Sonnet 5.5, Opus 5.5, Haiku 5.5 (и Fable 5.2, если ваш ключ её открывает).
 
 ---
 
-## Где взять ключ
+## Как пользоваться
 
-Ключ выдаёт администратор вашего CPA. Установщик его не создаёт.
+**Claude Desktop.** Откройте приложение и работайте во вкладке **Code**. Новая
+сессия всегда начинается с Sonnet 5.5 и уровня усилий **high**. Модель можно
+сменить в списке: это не ломает настройку.
 
-> [!WARNING]
-> Не отправляйте ключ в чат, письмо или обращение на GitHub и не делайте с ним
-> снимков экрана.
+**Claude Code в терминале.** Установщик записал настройки в файл
+`.claude/settings.json` в вашей домашней папке. Саму программу Claude Code он не
+ставит: [как её установить](https://code.claude.com/docs). После установки
+откройте терминал в нужной папке и введите `claude`.
 
-## Что делает установщик
+**Какую модель выбрать**
 
-1. Скачивает официальное приложение Claude Desktop с сайта Anthropic и
-   проверяет его подлинность: контрольную сумму и подпись Anthropic (на Mac ещё
-   и проверку Apple). Чужое приложение не ставится.
-2. Не ставит старую версию поверх новой.
-3. Проверяет ключ на сервере CPA.
-4. Сохраняет прежние настройки в резервную копию (последние пять).
-5. Записывает настройку подключения к CPA и запускает Claude.
-6. Добавляет рядом с Claude основные модели CPA (GPT 6.2 Astra, GPT 6.2 Sol,
-   GPT 6.1 Terra, GPT-6 Luna), если ваш ключ их открывает. Только Claude:
-   `--claude-only` на Mac, `-ClaudeOnly` на Windows.
+| Модель | Когда подходит |
+|---|---|
+| Sonnet 5.5 | Для большинства задач. Выбрана по умолчанию. |
+| Opus 5.5 | Для самых сложных задач, когда нужен лучший результат. |
+| Haiku 5.5 | Быстрые и простые задачи. |
+| Fable 5.2 | Дополнительная модель. Появляется, только если администратор открыл её вашему ключу. |
+| GPT 6.2 Astra, GPT 6.2 Sol, GPT 6.1 Terra, GPT-6 Luna | Модели GPT. Бывают недоступны или отвечают с задержкой. Если видите «перегружено» или «лимит», выберите модель Claude. |
+
+## Что настроил установщик
+
+- Подключил Claude к серверу CPA по вашему ключу.
+- Выбрал **Sonnet 5.5** моделью по умолчанию и уровень усилий **high**. Для
+  Opus и Fable в Claude Code уровень усилий выше: **xhigh**.
+- Включил в Claude Desktop режим **standard**: Code, Chat, анализ файлов, Cowork,
+  Artifacts (с Design и Slides) и Project coordinator.
+- Отключил отправку статистики использования и отчётов об ошибках в Anthropic.
+- Оставил **автообновления** включёнными: Claude обновляется сам.
+- Записал настройки Claude Code в терминале. Ваши прежние настройки в этом
+  файле сохранены, а копия файла лежит рядом (`settings.json.bak-cpa-…`).
+
+Расширения Claude Desktop (файлы `.dxt` и `.mcpb`) по умолчанию **выключены**:
+расширение запускает чужую программу на вашем компьютере. Включить: см.
+[«Изменить настройку»](#изменить-настройку).
+
+> [!NOTE]
+> Мы проверили вкладку Code и Claude Code. Если Chat или Cowork просят войти в
+> аккаунт claude.ai, работайте во вкладке Code и сообщите нам об этом.
+
+## Изменить настройку
+
+Запустите команду установки ещё раз и добавьте нужный параметр. Если в списке
+нет вашего случая, смотрите раздел [«Для администраторов»](#для-администраторов).
+
+| Что нужно | macOS (после `--`) | Windows |
+|---|---|---|
+| Только вкладка Code, без Chat, Cowork и Artifacts | `--code-only` | `-CodeOnly` |
+| Включить расширения Claude Desktop | `--with-extensions` | `-WithExtensions` |
+| Не блокировать телеметрию | `--keep-telemetry` | `-KeepTelemetry` |
+| Не трогать настройки Claude Code в терминале | `--no-claude-code` | `-NoClaudeCode` |
+| Ввести другой ключ | `--ask-key` | `-AskKey` |
+
+Пример (macOS), только вкладка Code:
+
+```bash
+curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.sh | bash -s -- --code-only
+```
+
+Пример (Windows), только вкладка Code:
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1))) -CodeOnly
+```
 
 ## Если что-то пошло не так
 
 | Что вы видите | Что делать |
 |---|---|
-| `HTTP 401`, `Ключ ... не прошёл проверку` | Ключ скопирован не целиком, с ошибкой или не действует. Скрипт напишет, сколько символов получил, и отпечаток введённого ключа: сверьте их с данными администратора. Скопируйте ключ ещё раз целиком и запустите команду снова. |
-| `Claude-модель вернула HTTP ...` | У ключа нет доступа к Claude. Попросите администратора CPA включить его. |
-| `не прошло проверку подлинности`, `Контрольная сумма ... не совпала` | Скрипт ничего не установил. Попробуйте позже. Если повторяется — [сообщите](#помощь). |
+| `HTTP 401`, `Ключ ... не прошёл проверку` | Ключ скопирован не целиком, с ошибкой или не действует. Скрипт напишет, сколько символов получил, и «отпечаток» введённого ключа: сверьте их с данными администратора. Скопируйте ключ ещё раз целиком и запустите команду снова. |
+| `Claude-модель вернула HTTP ...` | У ключа нет доступа к Claude. Попросите администратора включить его. |
+| `не прошло проверку подлинности`, `Контрольная сумма ... не совпала` | Скрипт ничего не установил. Попробуйте позже. Если повторяется, [сообщите нам](#помощь). |
 | `Не удалось закрыть Claude` | Закройте Claude вручную и запустите команду снова. На Windows закройте и значок Claude у часов. |
 | **Mac:** `нужен пароль администратора, но терминал недоступен` | Запустите команду в приложении «Терминал». |
 | **Windows:** `0x80073CFF` | Windows запрещает ставить приложения не из Microsoft Store. Попросите администратора включить «Allow all trusted apps to install». |
 | **Windows:** `старая версия Claude Desktop (установщик .exe)` | Вкладка Code работает. Режиму Cowork нужна новая версия: удалите Claude в «Параметры → Приложения» и запустите команду снова. |
 | В Code долго идёт загрузка | Это первая докачка компонентов. Подождите несколько минут. |
-| Вкладка Chat просит войти | Так и должно быть. Используйте вкладку Code. |
+| Chat или Cowork просят войти в claude.ai | Работайте во вкладке Code. |
+| Модель GPT отвечает ошибкой или долго думает | Выберите модель Claude: GPT на сервере временами перегружен. |
+| Claude Code в терминале не подключается к CPA | Запустите установку ещё раз (без `--no-claude-code`), откройте новое окно терминала и запустите [проверку](#проверка-и-смена-ключа). |
 
 Не помогло? Запустите [проверку](#проверка-и-смена-ключа) и приложите её
 результат к [обращению](#помощь). Ключ в результате не показывается.
@@ -138,7 +197,7 @@ Claude Sonnet 5.5, Opus 5.5 и Haiku 5.5.
 
 Если ключ не принимается (`HTTP 401`), так можно увидеть, что именно вы
 вводите. Команда спросит ключ скрытым вводом, покажет число символов и
-отпечаток (сам ключ не выводится) и спросит у сервера, принимает ли он его.
+«отпечаток» (сам ключ не выводится) и спросит у сервера, принимает ли он его.
 Сравните цифры с теми, что назвал администратор. Если они не совпадают, при
 копировании потерялся или заменился символ: скопируйте ключ ещё раз целиком.
 
@@ -169,34 +228,40 @@ try { $r = (Invoke-WebRequest https://cpa.2brain.pro/v1/models -Headers @{ 'x-ap
 
 ```powershell
 # проверить, всё ли настроено (ничего не меняет)
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.ps1))) -Check
+& ([scriptblock]::Create((irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1))) -Check
 
 # ввести новый ключ
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.ps1))) -ConfigureOnly -AskKey
+& ([scriptblock]::Create((irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1))) -ConfigureOnly -AskKey
 ```
 
 **macOS** (Терминал):
 
 ```bash
 # проверить, всё ли настроено (ничего не меняет)
-curl -fsSL https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.sh | bash -s -- --check
+curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.sh | bash -s -- --check
 
 # ввести новый ключ
-curl -fsSL https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.sh | bash -s -- --configure-only --ask-key
+curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.sh | bash -s -- --configure-only --ask-key
 ```
 
-Обновить приложение вручную обычно не нужно: Claude обновляется сам. Чтобы
+Обновлять приложение вручную обычно не нужно: Claude обновляется сам. Чтобы
 заново применить настройку, запустите команду установки ещё раз.
 
 ## Как вернуть всё обратно
 
-Закройте Claude и удалите папку `configLibrary`. Так советует Anthropic: в ней
-только настройка подключения. Историю разговоров это не затронет.
+**Claude Desktop.** Закройте Claude и удалите папку `configLibrary`. Так
+советует Anthropic: в ней только настройка подключения. Историю разговоров это
+не затронет.
+
+**Claude Code в терминале.** В папке `.claude` лежат копии
+`settings.json.bak-cpa-…`. Чтобы вернуть прежние настройки, замените
+`settings.json` самой нужной копией.
 
 | | Windows | macOS |
 |---|---|---|
 | Папка `configLibrary` | `%LOCALAPPDATA%\Claude-3p\configLibrary` | `~/Library/Application Support/Claude-3p/configLibrary` |
-| Резервные копии | `%LOCALAPPDATA%\Claude-3p\.cpa-backups` | `~/Library/Application Support/Claude-3p/.cpa-backups` |
+| Резервные копии Desktop | `%LOCALAPPDATA%\Claude-3p\.cpa-backups` | `~/Library/Application Support/Claude-3p/.cpa-backups` |
+| Настройки Claude Code | `%USERPROFILE%\.claude\settings.json` | `~/.claude/settings.json` |
 | Удалить приложение | «Параметры → Приложения → Claude» | перетащить Claude из «Программ» в Корзину |
 
 > [!WARNING]
@@ -208,14 +273,27 @@ curl -fsSL https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboa
   не передаёт в аргументах команд.
 - Скрипт берёт ключ из настроек Claude Code и Codex, только если там указан
   адрес этого же CPA. Ключи Anthropic, OpenAI и других сервисов не
-  используются.
+  используются. Если в `.claude/settings.json` лежит ключ другого сервиса
+  (`ANTHROPIC_API_KEY`), скрипт убирает его оттуда, чтобы не отправить в CPA.
+  Он остаётся в резервной копии.
+- Команды в этой инструкции берут установщик из **выпуска** (`releases/latest`),
+  а не из рабочей ветки. Это проверенная версия.
 - Код вкладки Code может ходить по любым адресам в интернете
   (`coworkEgressAllowedHosts: ["*"]`), иначе не работает, например, установка
   пакетов. Строгий список можно задать в профиле вручную.
-- Хотите сначала прочитать скрипт? Скачайте `install.ps1` или `install.sh` из
-  этого репозитория, откройте его и запустите сами.
+- Хотите сначала прочитать скрипт? Скачайте `install.ps1` или `install.sh` со
+  страницы [выпуска](https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest),
+  сверьте их с файлом `SHA256SUMS`, откройте и запустите сами.
 - О найденных уязвимостях сообщайте по правилам из [SECURITY.md](SECURITY.md),
   а не в открытых обращениях.
+
+## Помощь
+
+[Создайте обращение](https://github.com/yshishenya/claude-desktop-cpa-onboarding/issues/new/choose)
+и приложите результат проверки. **Никогда не вставляйте ключ CPA** в обращения
+и комментарии.
+
+---
 
 ## Для администраторов
 
@@ -225,8 +303,10 @@ curl -fsSL https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboa
 **Основные модели CPA.** Alias создаются один раз на сервере скриптом
 `scripts/sync-cpa-main-models.py` (нужен management key); пользователю он не
 нужен. Установщик добавляет только те alias, которые доступны ключу. Скрипт
-выдаёт ключу и три базовые модели Claude 5.5 (Opus, Sonnet, Haiku): их alias на
-сервере уже есть, новые не создаются.
+выдаёт ключу и четыре базовые модели Claude (Opus 5.5, Sonnet 5.5, Haiku 5.5,
+Fable 5.2): их alias на сервере уже есть, новые не создаются. Fable 5.2 попадает
+в список Claude Desktop и в Claude Code, только если ключ его открывает
+(установщик проверяет это одним пробным запросом).
 
 Имя alias говорит, на какую модель он указывает и для чего он: `семейство-модель-версия-claude-code`.
 Первое слово (`opus`, `sonnet`, `haiku`) нужно приложению, чтобы понять класс
@@ -280,21 +360,21 @@ python3 scripts/sync-cpa-main-models.py --key-name 'ИМЯ_КЛЮЧА' --revoke-
 alias с `claude-` или `sonnet`/`haiku` в имени. Формат: `ID`, `ID=Подпись` или
 `ID=Подпись=Claude-модель` (третий элемент задаёт лимиты и уровни effort).
 Модели хранятся в `models.json` (Windows: `%LOCALAPPDATA%\claude-desktop-cpa`,
-Mac: `~/.config/claude-desktop-cpa`), ключей в файле нет. Три базовые модели
+Mac: `~/.config/claude-desktop-cpa`), ключей в файле нет. Базовые модели Claude
 всегда первые.
 
 ```powershell
 # Windows: посмотреть, добавить, убрать
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.ps1))) -ListModels
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.ps1))) -AddModel 'claude-opus-4-8=Opus 4.8' -ConfigureOnly
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.ps1))) -RemoveModel claude-opus-4-8 -ConfigureOnly
+& ([scriptblock]::Create((irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1))) -ListModels
+& ([scriptblock]::Create((irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1))) -AddModel 'claude-opus-4-8=Opus 4.8' -ConfigureOnly
+& ([scriptblock]::Create((irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1))) -RemoveModel claude-opus-4-8 -ConfigureOnly
 ```
 
 ```bash
 # macOS: посмотреть, добавить, убрать
-curl -fsSL https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.sh | bash -s -- --list-models
-curl -fsSL https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.sh | bash -s -- --add-model 'claude-opus-4-8=Opus 4.8' --configure-only
-curl -fsSL https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.sh | bash -s -- --remove-model claude-opus-4-8 --configure-only
+curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.sh | bash -s -- --list-models
+curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.sh | bash -s -- --add-model 'claude-opus-4-8=Opus 4.8' --configure-only
+curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.sh | bash -s -- --remove-model claude-opus-4-8 --configure-only
 ```
 
 `--claude-only` / `-ClaudeOnly` не удаляет ранее добавленные модели, а только
@@ -317,7 +397,11 @@ curl -fsSL https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboa
 | `--configure-only` | `-ConfigureOnly` | Только настройка, без установки приложения |
 | `--no-update` | `-NoUpdate` | Не обновлять приложение |
 | `--no-restart` | `-NoRestart` | Не запускать Claude |
-| `--with-chat` | `-WithChat` | Показать вкладку Chat |
+| `--code-only` | `-CodeOnly` | Только вкладка Code (`desktopHome: off`): без Chat, Cowork и Artifacts |
+| `--with-extensions` | `-WithExtensions` | Разрешить расширения Claude Desktop (`.dxt`, `.mcpb`) |
+| `--keep-telemetry` | `-KeepTelemetry` | Не блокировать телеметрию Claude Desktop и Claude Code |
+| `--no-claude-code` | `-NoClaudeCode` | Не менять настройки Claude Code в терминале |
+| `--with-chat` | `-WithChat` | Устарело, ничего не делает: Chat входит в режим `standard` |
 | `--ask-key` | `-AskKey` | Не искать сохранённый ключ, спросить новый |
 | `--yes` | `-Yes` | Не задавать вопросов |
 | `--force` | `-Force` | Записать настройку, даже если ключ не прошёл проверку |
@@ -327,6 +411,30 @@ curl -fsSL https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboa
 | `--key KEY` | `-Key KEY` | Ключ в команде (не рекомендуется: останется в истории) |
 | `--with-main-models`, `--claude-only` | `-WithMainModels`, `-ClaudeOnly` | Основные модели вкл./выкл. |
 | `--list-models`, `--add-model`, `--remove-model` | `-ListModels`, `-AddModel`, `-RemoveModel` | Управление списком моделей |
+
+**Что записывается в профиль Claude Desktop.** Кроме подключения и списка
+моделей: `desktopHome` (`standard` или `off`), `defaultModelEffort: high`,
+`alwaysStartWithDefaultModel: true`, при `standard` ещё `artifactsEnabled`,
+`artifactsDesignEnabled`, `artifactsSlidesEnabled`,
+`artifactsDesignSystemsEnabled` и `projectCoordinatorEnabled`, а также
+`disableEssentialTelemetry`, `disableNonessentialTelemetry` и
+`disableNonessentialServices` (без `--keep-telemetry`). Устаревшие
+`chatTabEnabled`, `coworkTabEnabled` и `chatAdvancedFileAnalysisEnabled`
+удаляются: Claude Desktop перестаёт их принимать 2026-12-17. Автообновления не
+трогаются. «Block nonessential services» отключает значки коннекторов и
+размещённые превью и виджеты MCP Apps; сами Artifacts при этом показываются
+локально.
+
+**Что записывается в `~/.claude/settings.json`.** Всегда: `ANTHROPIC_BASE_URL`,
+`ANTHROPIC_AUTH_TOKEN` и модели по умолчанию для Opus, Sonnet, Haiku (и Fable).
+Только если у пользователя этого ещё нет: `model: sonnet`, `fallbackModel`,
+`modelSettings` с уровнем усилий для каждой модели (верхнеуровневый
+`effortLevel` для моделей 5.x игнорируется, поэтому используется
+`modelSettings`), `alwaysThinkingEnabled`, `showThinkingSummaries`,
+`skipWebFetchPreflight`, `API_TIMEOUT_MS`, `DISABLE_TELEMETRY` и (на Mac с
+`jq`) строка состояния. Перед правкой делается копия `settings.json.bak-cpa-*`
+(хранятся три последние). Файл, который не читается как JSON, скрипт не
+трогает.
 
 **Устройство.** Настройка пишется в профиль режима third-party inference
 (3P): `configLibrary\<uuid>.json`, `configLibrary\_meta.json` и
@@ -352,8 +460,11 @@ curl -fsSL https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboa
 
 ## Для разработчиков
 
+Как предложить изменение, читайте в [CONTRIBUTING.md](CONTRIBUTING.md). История
+изменений — в [CHANGELOG.md](CHANGELOG.md).
+
 ```bash
-bash tests/test-script.sh   # Mac и Linux (включая тесты моделей)
+bash tests/test-script.sh   # Mac и Linux (включая тесты моделей и настроек)
 shellcheck -x install.sh tests/*.sh
 ```
 
@@ -368,12 +479,6 @@ Windows. Проверка `windows-e2e` проходит весь путь по�
 приложение, запускает установщик второй раз и сохраняет снимок экрана (в
 артефактах запуска). Тесты работают во временной домашней папке и не читают
 ваши настройки.
-
-## Помощь
-
-[Создайте обращение](https://github.com/yshishenya/claude-desktop-cpa-onboarding/issues/new/choose)
-и приложите результат проверки. **Никогда не вставляйте ключ CPA** в обращения
-и комментарии.
 
 ## Лицензия
 

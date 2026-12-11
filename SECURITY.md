@@ -27,13 +27,13 @@
    На Mac (Терминал):
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.sh | bash -s -- --configure-only --ask-key
+   curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.sh | bash -s -- --configure-only --ask-key
    ```
 
    На Windows (PowerShell):
 
    ```powershell
-   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.ps1))) -ConfigureOnly -AskKey
+   & ([scriptblock]::Create((irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1))) -ConfigureOnly -AskKey
    ```
 
 4. Если старый ключ записан также в настройках Claude Code
