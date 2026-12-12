@@ -48,7 +48,7 @@ try {
     $ast = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$tokens, [ref]$errors)
     Assert-True 'install.ps1 parses without errors' ($errors.Count -eq 0)
     $paramNames = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
-    foreach ($switchName in @('WithChat', 'CodeOnly', 'WithExtensions', 'KeepTelemetry', 'NoClaudeCode')) {
+    foreach ($switchName in @('WithChat', 'CodeOnly', 'WithExtensions', 'NoExtensions', 'KeepTelemetry', 'NoClaudeCode')) {
         Assert-True ("parameter -$switchName exists") ($paramNames -contains $switchName)
     }
     # The deprecated -WithChat is still accepted (it does nothing), so old commands keep working.
@@ -59,7 +59,7 @@ try {
     Assert-True 'install.ps1 has no BOM (a BOM breaks `irm | iex`)' (-not ($raw[0] -eq 0xEF -and $raw[1] -eq 0xBB -and $raw[2] -eq 0xBF))
 
     $helpText = (& { Show-CpaUsage } 6>&1 | Out-String)
-    foreach ($needle in @('-Check', '-DryRun', '-ConfigureOnly', '-AskKey', '-Yes', '-BaseUrl', '-AddModel', '-RemoveModel', '-ListModels', '-ClaudeOnly', '-CodeOnly', '-WithExtensions', '-KeepTelemetry', '-NoClaudeCode', 'desktopHome', 'claude-fable-5-2', 'CPA_API_KEY', 'irm ', 'scriptblock')) {
+    foreach ($needle in @('-Check', '-DryRun', '-ConfigureOnly', '-AskKey', '-Yes', '-BaseUrl', '-AddModel', '-RemoveModel', '-ListModels', '-ClaudeOnly', '-CodeOnly', '-WithExtensions', '-NoExtensions', '-KeepTelemetry', '-NoClaudeCode', 'desktopHome', 'claude-fable-5-2', 'CPA_API_KEY', 'irm ', 'scriptblock')) {
         Assert-True ("help mentions $needle") ($helpText.Contains($needle))
     }
 
@@ -236,7 +236,8 @@ ManifestType: installer
     Assert-True 'default: artifacts and project coordinator are on' (Test-FlagSet $p @('artifactsEnabled', 'artifactsDesignEnabled', 'artifactsSlidesEnabled', 'artifactsDesignSystemsEnabled', 'projectCoordinatorEnabled'))
     Assert-True 'default: built-in browser and 1M context are on' (Test-FlagSet $p @('builtinBrowserEnabled', 'modelPrefer1mContext'))
     Assert-True 'default: telemetry is blocked' (Test-FlagSet $p @('disableEssentialTelemetry', 'disableNonessentialTelemetry', 'disableNonessentialServices'))
-    Assert-True 'default: extensions are never switched on' (-not $p.PSObject.Properties['isDesktopExtensionEnabled'])
+    Assert-True 'default: extensions and skill scanning are on, like the author profile' (Test-FlagSet $p @('isDesktopExtensionEnabled', 'skillScanningEnabled', 'modelDiscoveryEnabled', 'inferenceGatewayManagedClaudeCode'))
+    Assert-Equal 'default: credential kind is static' $p.inferenceCredentialKind 'static'
     Assert-True 'default: auto-updates are never touched' (-not $p.PSObject.Properties['disableAutoUpdates'])
     Assert-Equal 'default: auth scheme' $p.inferenceGatewayAuthScheme 'x-api-key'
 
@@ -244,6 +245,7 @@ ManifestType: installer
     Set-CpaProp $p 'isDesktopExtensionEnabled' $true
     $p | Add-Member -NotePropertyName 'chatTabEnabled' -NotePropertyValue $false
     Write-CpaJsonFile $profilePath $p
+    $script:Opt.WithExtensions = $false   # -NoExtensions: the user's own value is left alone
     $state = Get-CpaConfigState
     Assert-True 'old profile: the deprecated key is flagged' ($state.Contains('deprecated_key') -and ([string]$state['deprecated_key']).StartsWith('chatTabEnabled'))
     Write-CpaConfig 6>$null
@@ -266,7 +268,7 @@ ManifestType: installer
     Assert-Equal '-CodeOnly: effort is still high' $p.defaultModelEffort 'high'
 
     # Back to the defaults for the tests below (the profile was recreated: find it again).
-    $script:Opt.CodeOnly = $false; $script:Opt.WithExtensions = $false; $script:Opt.KeepTelemetry = $false
+    $script:Opt.CodeOnly = $false; $script:Opt.WithExtensions = $true; $script:Opt.KeepTelemetry = $false
     $meta = Get-Content -Raw -LiteralPath (Join-Path $support 'configLibrary\_meta.json') | ConvertFrom-Json
     $profilePath = Join-Path $support ('configLibrary\' + $meta.appliedId + '.json')
 

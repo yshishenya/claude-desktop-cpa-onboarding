@@ -71,7 +71,7 @@ DO_UPDATE=1
 DO_CONFIGURE=1
 DO_RESTART=1
 CODE_ONLY=0
-WITH_EXTENSIONS=0
+WITH_EXTENSIONS=1
 KEEP_TELEMETRY=0
 DO_CLAUDE_CODE=1
 CLAUDE_CODE_OK=0
@@ -298,8 +298,10 @@ claude-desktop-cpa — установка/обновление Claude Desktop и
   --code-only          Только вкладка Code: скрыть Chat, Cowork и Artifacts
                        (desktopHome=off). По умолчанию включён режим standard.
   --with-chat          Устарело и ничего не делает: Chat входит в режим standard.
-  --with-extensions    Разрешить расширения Claude Desktop (.dxt, .mcpb).
-                       По умолчанию выключено: расширение запускает чужой код.
+  --no-extensions      Не разрешать расширения Claude Desktop (.dxt, .mcpb).
+                       По умолчанию они разрешены, как в настройках автора.
+                       Расширение запускает код, поэтому ставьте только доверенные.
+  --with-extensions    Устарело: расширения и так включены по умолчанию.
   --keep-telemetry     Не блокировать телеметрию Claude Desktop и Claude Code.
   --no-claude-code     Не трогать ~/.claude/settings.json (Claude Code в терминале).
   --with-main-models   Добавить основные модели CPA (включено по умолчанию).
@@ -407,6 +409,7 @@ parse_args() {
       --with-chat) : ;; # устарело: Chat входит в режим standard и включён по умолчанию
       --code-only) CODE_ONLY=1 ;;
       --with-extensions) WITH_EXTENSIONS=1 ;;
+      --no-extensions) WITH_EXTENSIONS=0 ;;
       --keep-telemetry) KEEP_TELEMETRY=1 ;;
       --no-claude-code) DO_CLAUDE_CODE=0 ;;
       --with-main-models) WITH_MAIN_MODELS=1 ;;
@@ -1469,8 +1472,13 @@ profile.update({
     "inferenceGatewayAuthScheme": "x-api-key",
     "inferenceModels": models,
     "disableDeploymentModeChooser": True,
-    "modelDiscoveryEnabled": False,
+    "modelDiscoveryEnabled": True,
     "inferenceStreamIdleTimeoutSec": 1800,
+    # Same as the author's profile: a static key, Claude Code in gateway mode,
+    # and scanning of skills.
+    "inferenceCredentialKind": "static",
+    "inferenceGatewayManagedClaudeCode": True,
+    "skillScanningEnabled": True,
     # The built-in browser pane and 1M context where a model has it.
     "builtinBrowserEnabled": True,
     "modelPrefer1mContext": True,

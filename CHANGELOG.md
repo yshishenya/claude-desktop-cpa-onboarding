@@ -14,6 +14,14 @@
 
 ### Изменено
 
+- Профиль Claude Desktop теперь совпадает с профилем автора и по остальным
+  настройкам: `modelDiscoveryEnabled`, `skillScanningEnabled`,
+  `inferenceCredentialKind: static`, `inferenceGatewayManagedClaudeCode` и
+  `isDesktopExtensionEnabled`. Расширения (`.dxt`, `.mcpb`) теперь разрешены по
+  умолчанию; отключить: `--no-extensions` (`-NoExtensions`). `--with-extensions`
+  осталось, но ничего не делает. Запрет отправки диагностических данных
+  (`disableEssentialTelemetry`, `disableNonessentialTelemetry`,
+  `disableNonessentialServices`) уже был и остаётся.
 - В конце установки скрипт перечисляет, какие модели GPT попали в список, а каких
   нет (ключу не выданы), и что сказать администратору.
 

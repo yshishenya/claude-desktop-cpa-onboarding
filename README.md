@@ -162,7 +162,7 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 | Что нужно | macOS (после `--`) | Windows |
 |---|---|---|
 | Только вкладка Code, без Chat, Cowork и Artifacts | `--code-only` | `-CodeOnly` |
-| Включить расширения Claude Desktop | `--with-extensions` | `-WithExtensions` |
+| Не разрешать расширения Claude Desktop (по умолчанию они разрешены) | `--no-extensions` | `-NoExtensions` |
 | Не блокировать телеметрию | `--keep-telemetry` | `-KeepTelemetry` |
 | Не трогать настройки Claude Code в терминале | `--no-claude-code` | `-NoClaudeCode` |
 | Ввести другой ключ | `--ask-key` | `-AskKey` |
@@ -405,7 +405,8 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 | `--no-update` | `-NoUpdate` | Не обновлять приложение |
 | `--no-restart` | `-NoRestart` | Не запускать Claude |
 | `--code-only` | `-CodeOnly` | Только вкладка Code (`desktopHome: off`): без Chat, Cowork и Artifacts |
-| `--with-extensions` | `-WithExtensions` | Разрешить расширения Claude Desktop (`.dxt`, `.mcpb`) |
+| `--no-extensions` | `-NoExtensions` | Не разрешать расширения Claude Desktop (`.dxt`, `.mcpb`). По умолчанию они разрешены |
+| `--with-extensions` | `-WithExtensions` | Устарело, ничего не делает: расширения включены по умолчанию |
 | `--keep-telemetry` | `-KeepTelemetry` | Не блокировать телеметрию Claude Desktop и Claude Code |
 | `--no-claude-code` | `-NoClaudeCode` | Не менять настройки Claude Code в терминале |
 | `--with-chat` | `-WithChat` | Устарело, ничего не делает: Chat входит в режим `standard` |
@@ -424,9 +425,15 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 `alwaysStartWithDefaultModel: true`, при `standard` ещё `artifactsEnabled`,
 `artifactsDesignEnabled`, `artifactsSlidesEnabled`,
 `artifactsDesignSystemsEnabled` и `projectCoordinatorEnabled`, всегда
-`builtinBrowserEnabled` и `modelPrefer1mContext`, а также
-`disableEssentialTelemetry`, `disableNonessentialTelemetry` и
-`disableNonessentialServices` (без `--keep-telemetry`). Устаревшие
+`builtinBrowserEnabled` и `modelPrefer1mContext`, как у автора
+`modelDiscoveryEnabled`, `skillScanningEnabled`,
+`isDesktopExtensionEnabled` (без `--no-extensions`),
+`inferenceCredentialKind: static` и `inferenceGatewayManagedClaudeCode`, а также
+запрет отправки диагностических данных: `disableEssentialTelemetry`,
+`disableNonessentialTelemetry` и `disableNonessentialServices`
+(без `--keep-telemetry`). Для Claude Code то же делает `DISABLE_TELEMETRY=1`.
+Расширения запускают код на вашем компьютере, поэтому ставьте только
+доверенные. Устаревшие
 `chatTabEnabled`, `coworkTabEnabled` и `chatAdvancedFileAnalysisEnabled`
 удаляются: Claude Desktop перестаёт их принимать 2026-12-17. Автообновления не
 трогаются. «Block nonessential services» отключает значки коннекторов и

@@ -43,7 +43,7 @@ assert $1, p
 }
 
 # --- Claude Desktop profile: the default (standard) ---------------------------
-CODE_ONLY=0 FABLE_OK=1 WITH_EXTENSIONS=0 KEEP_TELEMETRY=0
+CODE_ONLY=0 FABLE_OK=1 WITH_EXTENSIONS=1 KEEP_TELEMETRY=0
 write_config >/dev/null
 assert_profile 'p["desktopHome"] == "standard"'
 assert_profile '"chatTabEnabled" not in p and "coworkTabEnabled" not in p'
@@ -54,7 +54,9 @@ assert_profile 'p["defaultModelEffort"] == "high" and p["alwaysStartWithDefaultM
 assert_profile 'all(p[k] is True for k in ("artifactsEnabled", "artifactsDesignEnabled", "artifactsSlidesEnabled", "artifactsDesignSystemsEnabled", "projectCoordinatorEnabled"))'
 assert_profile 'p["builtinBrowserEnabled"] is True and p["modelPrefer1mContext"] is True'
 assert_profile 'all(p[k] is True for k in ("disableEssentialTelemetry", "disableNonessentialTelemetry", "disableNonessentialServices"))'
-assert_profile '"isDesktopExtensionEnabled" not in p'
+# Everything else from the author's own profile: extensions, skill scanning, model discovery, static key.
+assert_profile 'p["isDesktopExtensionEnabled"] is True and p["skillScanningEnabled"] is True'
+assert_profile 'p["modelDiscoveryEnabled"] is True and p["inferenceCredentialKind"] == "static" and p["inferenceGatewayManagedClaudeCode"] is True'
 assert_profile '"disableAutoUpdates" not in p'
 assert_profile 'p["inferenceGatewayBaseUrl"] == "https://cpa.example.test" and p["inferenceGatewayAuthScheme"] == "x-api-key"'
 
@@ -69,9 +71,15 @@ p["isDesktopExtensionEnabled"] = True  # a user's own choice must not be touched
 json.dump(p, open(sys.argv[1], "w"))
 PY
 inspect_config | grep -q '^deprecated_key: chatTabEnabled' || fail "inspect_config must flag the deprecated key"
+WITH_EXTENSIONS=0   # --no-extensions: the user's own value stays as it is
 write_config >/dev/null
 assert_profile '"chatTabEnabled" not in p'
 assert_profile 'p["desktopHome"] == "standard"'
+assert_profile 'p["isDesktopExtensionEnabled"] is True'
+rm -rf "$SUPPORT_DIR"
+write_config >/dev/null
+assert_profile '"isDesktopExtensionEnabled" not in p'
+WITH_EXTENSIONS=1
 
 # --- options ---------------------------------------------------------------
 CODE_ONLY=1 FABLE_OK=0 WITH_EXTENSIONS=1 KEEP_TELEMETRY=1

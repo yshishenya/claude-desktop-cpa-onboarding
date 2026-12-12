@@ -37,6 +37,7 @@ param(
     [switch]$WithChat,
     [switch]$CodeOnly,
     [switch]$WithExtensions,
+    [switch]$NoExtensions,
     [switch]$KeepTelemetry,
     [switch]$NoClaudeCode,
     [switch]$Force,
@@ -106,7 +107,7 @@ $script:Opt = @{
     NoRestart      = [bool]$NoRestart
     WithChat       = [bool]$WithChat   # deprecated: accepted, does nothing (Chat is part of desktopHome=standard)
     CodeOnly       = [bool]$CodeOnly
-    WithExtensions = [bool]$WithExtensions
+    WithExtensions = (-not [bool]$NoExtensions)   # on by default; -WithExtensions is deprecated and does nothing
     KeepTelemetry  = [bool]$KeepTelemetry
     NoClaudeCode   = [bool]$NoClaudeCode
     Force          = [bool]$Force
@@ -170,8 +171,10 @@ claude-desktop-cpa — установка/обновление Claude Desktop н
   -CodeOnly        Только вкладка Code: скрыть Chat, Cowork и Artifacts
                    (desktopHome=off). По умолчанию включён режим standard.
   -WithChat        Устарело и ничего не делает: Chat входит в режим standard.
-  -WithExtensions  Разрешить расширения Claude Desktop (.dxt, .mcpb).
-                   По умолчанию выключено: расширение запускает чужой код.
+  -NoExtensions    Не разрешать расширения Claude Desktop (.dxt, .mcpb).
+                   По умолчанию они разрешены, как в настройках автора.
+                   Расширение запускает код, поэтому ставьте только доверенные.
+  -WithExtensions  Устарело: расширения и так включены по умолчанию.
   -KeepTelemetry   Не блокировать телеметрию Claude Desktop и Claude Code.
   -NoClaudeCode    Не трогать %USERPROFILE%\.claude\settings.json
                    (Claude Code в терминале).
@@ -1275,8 +1278,13 @@ function Write-CpaConfig {
     Set-CpaProp $profileData 'inferenceGatewayAuthScheme' 'x-api-key'
     Set-CpaProp $profileData 'inferenceModels' $models
     Set-CpaProp $profileData 'disableDeploymentModeChooser' $true
-    Set-CpaProp $profileData 'modelDiscoveryEnabled' $false
+    Set-CpaProp $profileData 'modelDiscoveryEnabled' $true
     Set-CpaProp $profileData 'inferenceStreamIdleTimeoutSec' 1800
+    # Same as the author's profile: a static key, Claude Code in gateway mode,
+    # and scanning of skills.
+    Set-CpaProp $profileData 'inferenceCredentialKind' 'static'
+    Set-CpaProp $profileData 'inferenceGatewayManagedClaudeCode' $true
+    Set-CpaProp $profileData 'skillScanningEnabled' $true
     # The built-in browser pane and 1M context where a model has it.
     Set-CpaProp $profileData 'builtinBrowserEnabled' $true
     Set-CpaProp $profileData 'modelPrefer1mContext' $true
