@@ -5,6 +5,18 @@
 
 ## [Не выпущено]
 
+## [1.2.5] — 2026-12-12
+
+### Добавлено
+
+- **Windows:** если выключен компонент «Платформа виртуальной машины» (без него
+  не работают просмотр файлов и Cowork, ошибка `hcs_not_available`), в конце
+  установки скрипт спрашивает `[Y/n]` и включает его сам (запрос прав
+  администратора от Windows, потом нужна перезагрузка). С `-Yes` и без окна он
+  ничего не меняет, а только подсказывает, как включить компонент вручную.
+  Состояние компонента теперь определяется и по службе `vmcompute`, если нет
+  класса `Win32_OptionalFeature`.
+
 ## [1.2.4] — 2026-12-12
 
 ### Исправлено
@@ -117,7 +129,8 @@
 
 - Первый выпуск: установщик Claude Desktop для macOS с подключением к CPA.
 
-[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.4...HEAD
+[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.5...HEAD
+[1.2.5]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.1...v1.2.2

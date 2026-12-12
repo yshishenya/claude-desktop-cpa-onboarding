@@ -132,6 +132,7 @@ $script:CpaFableOk = $false
 $script:CpaClaudeOk = @{ 'claude-sonnet-5-5' = $true; 'claude-opus-5-5' = $true; 'claude-haiku-5-5' = $true }
 $script:CpaMainAdded = @()
 $script:CpaMainSkipped = @()
+$script:CpaRebootNeeded = $false
 
 # --- output ------------------------------------------------------------------
 
@@ -759,16 +760,61 @@ function Start-CpaApp {
 function Get-CpaVmPlatformState {
     try {
         $feature = Get-CimInstance -ClassName Win32_OptionalFeature -Filter "Name='VirtualMachinePlatform'" -ErrorAction Stop
-        if (-not $feature) { return 'unknown' }
-        if ($feature.InstallState -eq 1) { return 'enabled' }
+        if ($feature) {
+            if ($feature.InstallState -eq 1) { return 'enabled' }
+            return 'disabled'
+        }
+    } catch {
+        $null = $_   # the class is missing on some editions: fall back to the service below
+    }
+    # The Host Compute Service (vmcompute) exists once the feature is on and the PC restarted.
+    try {
+        if (Get-Service -Name 'vmcompute' -ErrorAction SilentlyContinue) { return 'enabled' }
         return 'disabled'
     } catch { return 'unknown' }
 }
 
+# May the installer turn the component on? Only after a person says yes: the change needs
+# administrator rights and a restart. -Yes does not count, so that unattended runs (CI,
+# scripts) never change Windows features; they get the manual steps instead.
+function Confirm-CpaVmPlatformEnable {
+    if ($script:Opt.Yes) { return $false }
+    if (-not (Test-CpaInteractive)) { return $false }
+    $answer = Read-Host 'Включить его сейчас? Windows попросит разрешение администратора, потом нужна перезагрузка. [Y/n]'
+    return ($answer -notmatch '^\s*(n|no|н|нет)\s*$')
+}
+
+# Turns the Windows component on through DISM in an elevated window. Returns $true when
+# DISM reports success (0) or success with a restart pending (3010).
+function Enable-CpaVmPlatform {
+    $system = Join-Path $env:SystemRoot 'System32'
+    if (-not [Environment]::Is64BitProcess -and [Environment]::Is64BitOperatingSystem) {
+        $system = Join-Path $env:SystemRoot 'Sysnative'   # 32-bit PowerShell would reach the 32-bit DISM
+    }
+    $dism = Join-Path $system 'dism.exe'
+    try {
+        $run = Start-Process -FilePath $dism -ArgumentList @('/online', '/enable-feature', '/featurename:VirtualMachinePlatform', '/all', '/norestart') -Verb RunAs -Wait -PassThru -ErrorAction Stop
+    } catch {
+        Write-CpaWarn ('Включить компонент не удалось: ' + $_.Exception.Message)
+        return $false
+    }
+    return ($run.ExitCode -eq 0 -or $run.ExitCode -eq 3010)
+}
+
 function Show-CpaVmPlatformHint {
     if ((Get-CpaVmPlatformState) -ne 'disabled') { return }
-    Write-CpaWarn 'Компонент Windows «Платформа виртуальной машины» выключен. Он нужен для режима Cowork.'
-    Write-CpaWarn 'Чтобы включить: «Пуск» → «Включение или отключение компонентов Windows» → «Платформа виртуальной машины», затем перезагрузите компьютер.'
+    Write-CpaWarn 'Компонент Windows «Платформа виртуальной машины» выключен. Без него не работают просмотр файлов (таблицы, документы) и Cowork.'
+    if (Confirm-CpaVmPlatformEnable) {
+        Write-CpaLog 'Включаю компонент...'
+        if (Enable-CpaVmPlatform) {
+            $script:CpaRebootNeeded = $true
+            Write-CpaWarn 'Компонент включён. Перезагрузите компьютер: до этого просмотр файлов и Cowork не заработают.'
+            return
+        }
+        Write-CpaWarn 'Скрипт не смог включить компонент.'
+    }
+    Write-CpaWarn 'Включить вручную: «Пуск» → «Включение или отключение компонентов Windows» → «Платформа виртуальной машины», затем перезагрузить компьютер.'
+    Write-CpaWarn 'Если после перезагрузки ничего не изменилось, включите виртуализацию (Intel VT-x или AMD SVM) в BIOS. На рабочем компьютере может понадобиться администратор.'
 }
 
 # --- keys ---------------------------------------------------------------------------
@@ -1685,6 +1731,9 @@ function Invoke-CpaDryRun {
     $extra = Get-CpaModelSummary
     if ($extra) { Write-CpaLog ('extra models: ' + $extra) }
     $null = Resolve-CpaKey
+    $vmState = Get-CpaVmPlatformState
+    Write-CpaLog ('vm_platform: ' + $vmState)
+    if ($vmState -eq 'disabled') { Write-CpaLog 'Было бы предложено включить компонент «Платформа виртуальной машины» (нужна перезагрузка).' }
     Write-CpaLog 'Были бы записаны профиль CPA, _meta.json и deploymentMode=3p.'
     Write-CpaLog ('Claude был бы перезапущен: ' + $(if ($script:Opt.NoRestart) { 'no' } else { 'yes' }) + '.')
 }
@@ -1773,6 +1822,7 @@ function Invoke-CpaMain {
         Write-CpaLog 'Откройте вкладку Code. Если Chat просит войти в claude.ai, работайте во вкладке Code.'
         if ($claudeCodeOk) { Write-CpaLog 'Claude Code в терминале тоже настроен: команда claude.' }
         Write-CpaLog 'Первый запуск Code может докачивать компоненты — это не вход в аккаунт.'
+        if ($script:CpaRebootNeeded) { Write-CpaWarn 'Не забудьте перезагрузить компьютер: платформа виртуальной машины заработает только после этого.' }
         return 0
     } catch {
         Write-Host ('ERROR: ' + $_.Exception.Message) -ForegroundColor Red

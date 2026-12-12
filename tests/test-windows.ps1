@@ -267,6 +267,55 @@ ManifestType: installer
     }
     Assert-True 'replace old app: no window and no -Yes means no' (-not $noWindow)
 
+    # Virtual Machine Platform: turned on only after a person agrees; -Yes and a missing window never do.
+    $script:Opt.Yes = $true
+    $yesAnswer = & {
+        function Test-CpaInteractive { return $true }
+        Confirm-CpaVmPlatformEnable
+    }
+    Assert-True 'vm platform: -Yes does not turn the component on by itself' (-not $yesAnswer)
+    $script:Opt.Yes = $false
+    $noWindowVm = & {
+        function Test-CpaInteractive { return $false }
+        Confirm-CpaVmPlatformEnable
+    }
+    Assert-True 'vm platform: no window means no' (-not $noWindowVm)
+
+    $script:CpaRebootNeeded = $false
+    $vmAgreed = (& {
+        function Get-CpaVmPlatformState { return 'disabled' }
+        function Confirm-CpaVmPlatformEnable { return $true }
+        function Enable-CpaVmPlatform { return $true }
+        Show-CpaVmPlatformHint
+    } 3>&1 6>&1 | Out-String)
+    Assert-True 'vm platform: after enabling the person is told to restart' ($script:CpaRebootNeeded -and $vmAgreed.Contains('WARN:'))
+    Assert-True 'vm platform: no manual steps after a successful enable' (-not $vmAgreed.Contains('BIOS'))
+
+    $script:CpaRebootNeeded = $false
+    $vmFailed = (& {
+        function Get-CpaVmPlatformState { return 'disabled' }
+        function Confirm-CpaVmPlatformEnable { return $true }
+        function Enable-CpaVmPlatform { return $false }
+        Show-CpaVmPlatformHint
+    } 3>&1 6>&1 | Out-String)
+    Assert-True 'vm platform: a failed enable falls back to the manual steps' ((-not $script:CpaRebootNeeded) -and $vmFailed.Contains('BIOS'))
+
+    $vmDeclined = (& {
+        function Get-CpaVmPlatformState { return 'disabled' }
+        function Confirm-CpaVmPlatformEnable { return $false }
+        function Enable-CpaVmPlatform { throw 'must not run without consent' }
+        Show-CpaVmPlatformHint
+    } 3>&1 6>&1 | Out-String)
+    Assert-True 'vm platform: nothing is enabled without consent' ($vmDeclined.Contains('BIOS'))
+
+    $vmOn = (& {
+        function Get-CpaVmPlatformState { return 'enabled' }
+        function Confirm-CpaVmPlatformEnable { throw 'must not ask when the component is on' }
+        Show-CpaVmPlatformHint
+    } 3>&1 6>&1 | Out-String)
+    Assert-True 'vm platform: silent when the component is already on' ($vmOn.Trim() -eq '')
+    $script:CpaRebootNeeded = $false
+
     # An old profile with the deprecated key is migrated; a user's own extension choice stays.
     Set-CpaProp $p 'isDesktopExtensionEnabled' $true
     $p | Add-Member -NotePropertyName 'chatTabEnabled' -NotePropertyValue $false
