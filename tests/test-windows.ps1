@@ -397,6 +397,12 @@ ManifestType: installer
     Resolve-CpaClaudeModel 3>$null 6>$null
     Assert-True 'every Claude model refused: the list stays whole' ($script:CpaClaudeOk['claude-sonnet-5-5'] -and $script:CpaClaudeOk['claude-opus-5-5'] -and $script:CpaClaudeOk['claude-haiku-5-5'])
     $script:CpaClaudeOk = @{ 'claude-sonnet-5-5' = $true; 'claude-opus-5-5' = $true; 'claude-haiku-5-5' = $true }
+    # Key check pings a model the key holds, not always Haiku.
+    Assert-Equal 'ping: Haiku first' (Select-CpaPingModel -Ids @('claude-opus-5-5', 'claude-haiku-5-5')) 'claude-haiku-5-5'
+    Assert-Equal 'ping: Sonnet when no Haiku' (Select-CpaPingModel -Ids @('gpt-6-luna', 'claude-sonnet-5-5')) 'claude-sonnet-5-5'
+    Assert-Equal 'ping: GPT alias only' (Select-CpaPingModel -Ids @('gpt-6-luna', 'haiku-luna-6-claude-code')) 'haiku-luna-6-claude-code'
+    Assert-Equal 'ping: first model otherwise' (Select-CpaPingModel -Ids @('gpt-6-luna')) 'gpt-6-luna'
+    Assert-True 'ping: empty list gives nothing' ($null -eq (Select-CpaPingModel -Ids @()))
     Assert-Equal 'main model label' $added[0]['labelOverride'] 'GPT 6.2 Astra'
     Assert-Equal 'main model behavesAs' $added[0]['behavesAs'] 'claude-opus-5-5'
     Assert-Equal 'main model tier follows behavesAs' $added[0]['anthropicFamilyTier'] 'opus'

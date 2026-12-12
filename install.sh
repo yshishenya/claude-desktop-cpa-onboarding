@@ -76,6 +76,8 @@ KEEP_TELEMETRY=0
 DO_CLAUDE_CODE=1
 CLAUDE_CODE_OK=0
 FABLE_OK=0
+MAIN_ADDED_LABELS=""
+MAIN_SKIPPED_LABELS=""
 # Claude models the key can use (1 until a probe shows a definite refusal).
 SONNET_OK=1
 OPUS_OK=1
@@ -916,10 +918,37 @@ PY
 )"
   [[ -n "$model_info" ]] && log "  $model_info"
 
+  # Ping a model the key really holds. CPA answers 401 both for a wrong key and for a
+  # model that was not granted, so pinging Haiku would call a valid key without Haiku wrong.
+  local ping_model
+  ping_model="$(python3 - "$body" "$MODEL_HAIKU" "$MODEL_SONNET" "$MODEL_OPUS" <<'PY' 2>/dev/null || true
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(0)
+ids = [m.get("id") for m in (d.get("data") or []) if isinstance(m, dict) and m.get("id")]
+for name in sys.argv[2:5]:
+    if name in ids:
+        print(name)
+        sys.exit(0)
+for name in ids:
+    if name.endswith("-claude-code"):
+        print(name)
+        sys.exit(0)
+if ids:
+    print(ids[0])
+PY
+)"
+  if [[ -z "$ping_model" ]]; then
+    warn "Ключ принят, но ни одной модели ему не выдано. Попросите администратора CPA выдать модели."
+    return 1
+  fi
+
   local req
   req="$(new_tmp_file)"
   cat > "$req" <<JSON
-{"model":"$MODEL_HAIKU","max_tokens":8,"messages":[{"role":"user","content":"ping"}]}
+{"model":"$ping_model","max_tokens":8,"messages":[{"role":"user","content":"ping"}]}
 JSON
   code="$(curl -sS --max-time 40 -o "$body" -w '%{http_code}' \
     -X POST "$BASE_URL/v1/messages" \
@@ -935,7 +964,7 @@ d = json.load(open(sys.argv[1]))
 sys.exit(0 if d.get("type") == "message" else 1)
 PY
     then
-      log "  Claude-модель $MODEL_HAIKU: OK"
+      log "  Проверочный запрос к модели $ping_model: OK"
       return 0
     fi
     warn "Ответ /v1/messages не похож на Anthropic message."
@@ -1064,13 +1093,20 @@ apply_main_models() {
   local -a skipped=()
   local spec alias
   log "Проверяю основные модели CPA..."
+  local label
+  MAIN_ADDED_LABELS=""
+  MAIN_SKIPPED_LABELS=""
   for spec in "${MAIN_MODEL_SPECS[@]}"; do
     alias="${spec%%=*}"
+    label="${spec#*=}"
+    label="${label%%=*}"
     if probe_model "$alias"; then
       good+=("$spec")
+      MAIN_ADDED_LABELS="${MAIN_ADDED_LABELS:+$MAIN_ADDED_LABELS, }$label"
       log "  $alias: OK"
     else
       skipped+=("$alias")
+      MAIN_SKIPPED_LABELS="${MAIN_SKIPPED_LABELS:+$MAIN_SKIPPED_LABELS, }$label"
     fi
   done
   if [[ ${#good[@]} -eq 0 ]]; then
@@ -1898,6 +1934,15 @@ main() {
   local extra
   extra="$(models_summary)"
   [[ -n "$extra" ]] && log "Доп. модели: $extra"
+  if [[ "$WITH_MAIN_MODELS" -eq 1 && "$DO_CONFIGURE" -eq 1 ]]; then
+    if [[ -n "$MAIN_ADDED_LABELS" ]]; then
+      log "Модели GPT в списке: $MAIN_ADDED_LABELS"
+    fi
+    if [[ -n "$MAIN_SKIPPED_LABELS" ]]; then
+      warn "Модели GPT, которых нет в списке (ключу не выданы): $MAIN_SKIPPED_LABELS"
+      warn "Передайте это администратору CPA и запустите установку ещё раз."
+    fi
+  fi
   log "Открой вкладку Code. Если Chat просит войти в claude.ai, работай во вкладке Code."
   if [[ "$CLAUDE_CODE_OK" -eq 1 ]]; then
     log "Claude Code в терминале тоже настроен: команда claude."
