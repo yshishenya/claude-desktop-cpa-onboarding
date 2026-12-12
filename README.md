@@ -415,6 +415,29 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 `--claude-only` / `-ClaudeOnly` не удаляет ранее добавленные модели, а только
 не добавляет новые.
 
+**Резерв для DeepSeek (TokenHarbor).** Когда у OpenCode Go кончается недельный
+лимит, модель `opencode-go/deepseek-v4.1-flash` перестаёт отвечать (`429`). Чтобы
+этого не замечали, на сервере CPA подключён второй провайдер, TokenHarbor
+(`https://tokenharbor.ai/v1`). Он опубликован под **тем же именем модели**,
+поэтому клиентам и установщику ничего менять не нужно, а alias в Key Policy
+новые не создаются. Настройка лежит только на сервере, в этом репозитории её
+нет и ключ TokenHarbor здесь не хранится.
+
+- В `settings/config.yaml` CPA есть блок `api-keys` → `openai-compatibility` с
+  провайдером `tokenharbor`: `base-url`, ключ в `keys`, модель
+  `deepseek-v4.1-flash:free` с `alias: opencode-go/deepseek-v4.1-flash`.
+- Порядок задаёт `priority`: у ключей OpenCode Go в `auths/OpenCode-Go*.json`
+  стоит `-10`, у TokenHarbor `-20`. Значит, TokenHarbor берёт запрос, только
+  когда оба ключа OpenCode Go вернули ошибку. Если поставить ему `0` или выше,
+  он станет основным.
+- Конфиг CPA применяется на лету, перезапуск контейнера не нужен. Перед правкой
+  сделайте копию `config.yaml`.
+- Проверка: в `auths/logs/main.log` видно сначала `429` от `OpenCode-Go*.json`,
+  потом `Use API key thk_...` и `200`.
+- На аккаунте TokenHarbor нужен тариф или баланс. Без них платные модели
+  отвечают `402`, и работает только бесплатная `deepseek-v4.1-flash:free`. После
+  пополнения замените `name` на `deepseek-v4.1-flash`, `alias` оставьте.
+
 **Если ключ не принят (`401`).** Скрипт убирает из ключа лишние пробелы,
 переводы строк и коды вставки, а при отказе пишет длину и отпечаток (первые 8
 символов SHA-256) того, что получил, но не сам ключ. Ожидаемые значения
