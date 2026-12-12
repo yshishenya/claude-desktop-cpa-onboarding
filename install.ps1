@@ -107,7 +107,8 @@ $script:Opt = @{
     NoRestart      = [bool]$NoRestart
     WithChat       = [bool]$WithChat   # deprecated: accepted, does nothing (Chat is part of desktopHome=standard)
     CodeOnly       = [bool]$CodeOnly
-    WithExtensions = (-not [bool]$NoExtensions)   # on by default; -WithExtensions is deprecated and does nothing
+    WithExtensions = (-not [bool]$NoExtensions)   # on by default
+    WithExtensionsLegacy = [bool]$WithExtensions  # deprecated: accepted, does nothing (extensions are on by default)
     KeepTelemetry  = [bool]$KeepTelemetry
     NoClaudeCode   = [bool]$NoClaudeCode
     Force          = [bool]$Force
