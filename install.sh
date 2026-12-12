@@ -76,6 +76,10 @@ KEEP_TELEMETRY=0
 DO_CLAUDE_CODE=1
 CLAUDE_CODE_OK=0
 FABLE_OK=0
+# Claude models the key can use (1 until a probe shows a definite refusal).
+SONNET_OK=1
+OPUS_OK=1
+HAIKU_OK=1
 WITH_MAIN_MODELS=1
 FORCE=0
 ASSUME_YES=0
@@ -950,7 +954,9 @@ PY
 
 # Asks for a key on the terminal (up to 3 attempts); dies when none works.
 # One cheap request to see whether the current CPA key can use an alias.
-# With "strict" a server error (5xx) is not treated as access.
+# Modes: (none) 429 and 5xx count as access; "strict" a server error (5xx) is not
+# access; "denied" only a definite refusal (401/403/404) says no, so a network
+# blip or a server error never removes a model.
 probe_model() {
   local model="$1" strict="${2:-}" hdr body req code
   hdr="$(new_tmp_file)"
@@ -964,6 +970,12 @@ probe_model() {
     -H 'anthropic-version: 2023-06-01' \
     -H 'content-type: application/json' \
     --data-binary @"$req" 2>/dev/null || echo 000)"
+  if [[ "$strict" == denied ]]; then
+    case "$code" in
+      401|403|404) return 1 ;;
+      *) return 0 ;;
+    esac
+  fi
   case "$code" in
     200)
       python3 - "$body" <<'PY' >/dev/null 2>&1
@@ -979,6 +991,71 @@ PY
     5*) [[ "$strict" == strict ]] && return 1 || return 0 ;;
     *) return 1 ;;
   esac
+}
+
+# Keeps only the Claude models the key can use, so the picker never offers one
+# that fails with an error. If every probe is refused, the key itself is the
+# problem: keep the full list and let the normal key checks report it.
+resolve_claude_models() {
+  SONNET_OK=1 OPUS_OK=1 HAIKU_OK=1
+  probe_model "$MODEL_SONNET" denied || SONNET_OK=0
+  probe_model "$MODEL_OPUS" denied || OPUS_OK=0
+  probe_model "$MODEL_HAIKU" denied || HAIKU_OK=0
+  if [[ "$SONNET_OK$OPUS_OK$HAIKU_OK" == "000" ]]; then
+    warn "Ключ не открыл ни одну базовую модель Claude; список моделей не меняю."
+    SONNET_OK=1 OPUS_OK=1 HAIKU_OK=1
+    return 0
+  fi
+  [[ "$SONNET_OK" -eq 1 ]] || warn "Модель $MODEL_SONNET этому ключу недоступна — в список не добавляю."
+  [[ "$OPUS_OK" -eq 1 ]] || warn "Модель $MODEL_OPUS этому ключу недоступна — в список не добавляю."
+  [[ "$HAIKU_OK" -eq 1 ]] || warn "Модель $MODEL_HAIKU этому ключу недоступна — в список не добавляю."
+  return 0
+}
+
+# The model behind a main-model alias (what the key may hold under its own name).
+main_model_source() {
+  case "$1" in
+    opus-astra-6-2-claude-code) echo "gpt-6.2-astra" ;;
+    sonnet-sol-6-2-claude-code) echo "gpt-6.2-sol" ;;
+    sonnet-terra-6-1-claude-code) echo "gpt-6.1-terra" ;;
+    haiku-luna-6-claude-code) echo "gpt-6-luna" ;;
+  esac
+}
+
+# Model IDs the key can list (one per line); empty when the request fails.
+key_model_ids() {
+  local hdr body
+  hdr="$(new_tmp_file)"
+  body="$(new_tmp_file)"
+  printf 'x-api-key: %s\n' "$KEY" > "$hdr"
+  curl -sS --max-time 30 -o "$body" -H @"$hdr" "$BASE_URL/v1/models" >/dev/null 2>&1 || return 0
+  python3 - "$body" <<'PY' 2>/dev/null || true
+import json, sys
+try:
+    for m in json.load(open(sys.argv[1], encoding="utf-8")).get("data", []):
+        if isinstance(m, dict) and m.get("id"):
+            print(m["id"])
+except Exception:
+    pass
+PY
+}
+
+# Explains why GPT models are missing: Claude Desktop drops names with "gpt" in
+# them, so the key needs the alias, not the plain model name.
+explain_skipped_main_models() {
+  local ids alias src seen=0
+  ids="$(key_model_ids)"
+  warn "GPT-модели не добавлены: у ключа нет доступа к alias основных моделей."
+  for alias in "$@"; do
+    src="$(main_model_source "$alias")"
+    if [[ -n "$src" ]] && printf '%s\n' "$ids" | grep -qx "$src"; then
+      warn "  $alias: у ключа есть $src, но Claude Desktop такие имена не принимает."
+      seen=1
+    fi
+  done
+  warn "Попросите администратора CPA выдать ключу alias (scripts/sync-cpa-main-models.py)"
+  warn "и запустите установку ещё раз. Claude-модели при этом уже работают."
+  [[ "$seen" -eq 1 ]] || true
 }
 
 # Add only the main models that the configured CPA key can actually use.
@@ -998,11 +1075,13 @@ apply_main_models() {
   done
   if [[ ${#good[@]} -eq 0 ]]; then
     warn "Основные модели CPA недоступны этому ключу; добавляю только Claude."
+    explain_skipped_main_models "${skipped[@]}"
     warn "Если нужны только Claude-модели, используй --claude-only."
     return 0
   fi
   if [[ ${#skipped[@]} -gt 0 ]]; then
     warn "Пропущены модели без доступа: ${skipped[*]}"
+    explain_skipped_main_models "${skipped[@]}"
   fi
   update_models_file add "${good[@]}"
 }
@@ -1224,11 +1303,12 @@ write_config() {
   printf '%s' "$KEY" > "$keyfile"
 
   python3 - "$SUPPORT_DIR" "$BASE_URL" "$CODE_ONLY" "$PROFILE_NAME" "$keyfile" "$MODELS_FILE" \
-    "$FABLE_OK" "$WITH_EXTENSIONS" "$KEEP_TELEMETRY" <<'PY'
+    "$FABLE_OK" "$WITH_EXTENSIONS" "$KEEP_TELEMETRY" "$SONNET_OK" "$OPUS_OK" "$HAIKU_OK" <<'PY'
 import datetime, json, os, shutil, sys, uuid
 
 support, base, code_only_s, profile_name, keyfile, models_file = sys.argv[1:7]
 fable_ok, with_extensions, keep_telemetry = (a == "1" for a in sys.argv[7:10])
+sonnet_ok, opus_ok, haiku_ok = (a == "1" for a in sys.argv[10:13])
 base = base.rstrip("/")
 code_only = code_only_s == "1"
 key = open(keyfile, encoding="utf-8").read().strip()
@@ -1303,10 +1383,13 @@ try:
 except Exception:
     profile = {}
 
+# Only the Claude models the key can use; Sonnet stays first when it is there.
 models = [
-    {"name": "claude-sonnet-5-5", "supports1m": False, "labelOverride": "Claude Sonnet 5.5", "anthropicFamilyTier": "sonnet"},
-    {"name": "claude-opus-5-5", "supports1m": False, "labelOverride": "Claude Opus 5.5", "anthropicFamilyTier": "opus"},
-    {"name": "claude-haiku-5-5", "supports1m": False, "labelOverride": "Claude Haiku 5.5", "anthropicFamilyTier": "haiku"},
+    m for m, ok in (
+        ({"name": "claude-sonnet-5-5", "supports1m": False, "labelOverride": "Claude Sonnet 5.5", "anthropicFamilyTier": "sonnet"}, sonnet_ok),
+        ({"name": "claude-opus-5-5", "supports1m": False, "labelOverride": "Claude Opus 5.5", "anthropicFamilyTier": "opus"}, opus_ok),
+        ({"name": "claude-haiku-5-5", "supports1m": False, "labelOverride": "Claude Haiku 5.5", "anthropicFamilyTier": "haiku"}, haiku_ok),
+    ) if ok
 ]
 # Fable 5.2 is added only when the key can use it (checked before this runs).
 if fable_ok:
@@ -1439,11 +1522,12 @@ write_claude_code_config() {
   printf '%s' "$KEY" > "$keyfile"
   command -v jq >/dev/null 2>&1 && have_jq=1
 
-  python3 - "$CLAUDE_CODE_DIR" "$BASE_URL" "$keyfile" "$FABLE_OK" "$KEEP_TELEMETRY" "$have_jq" <<'PY'
+  python3 - "$CLAUDE_CODE_DIR" "$BASE_URL" "$keyfile" "$FABLE_OK" "$KEEP_TELEMETRY" "$have_jq" "$SONNET_OK" "$OPUS_OK" "$HAIKU_OK" <<'PY'
 import datetime, json, os, shlex, shutil, sys
 
 code_dir, base, keyfile, fable_ok_s, keep_tel_s, have_jq_s = sys.argv[1:7]
 fable_ok, keep_telemetry, have_jq = fable_ok_s == "1", keep_tel_s == "1", have_jq_s == "1"
+sonnet_ok, opus_ok, haiku_ok = (a == "1" for a in sys.argv[7:10])
 base = base.rstrip("/")
 key = open(keyfile, encoding="utf-8").read().strip()
 if not key:
@@ -1504,10 +1588,16 @@ if not keep_telemetry:
     env.setdefault("DISABLE_TELEMETRY", "1")
 data["env"] = env
 
-data.setdefault("model", "sonnet")
-data.setdefault("fallbackModel", ["claude-opus-5-5"] + (["claude-fable-5-2"] if fable_ok else []))
-if not fable_ok and isinstance(data.get("fallbackModel"), list) and "claude-fable-5-2" in data["fallbackModel"]:
-    data["fallbackModel"] = [m for m in data["fallbackModel"] if m != "claude-fable-5-2"]
+# Default model and fallbacks only name models the key can use.
+data.setdefault("model", "sonnet" if sonnet_ok else ("opus" if opus_ok else "haiku"))
+wanted_fallback = (["claude-opus-5-5"] if opus_ok else []) + (["claude-fable-5-2"] if fable_ok else [])
+if wanted_fallback:
+    data.setdefault("fallbackModel", wanted_fallback)
+lost = {"claude-opus-5-5"} if not opus_ok else set()
+if not fable_ok:
+    lost.add("claude-fable-5-2")
+if lost and isinstance(data.get("fallbackModel"), list) and any(m in lost for m in data["fallbackModel"]):
+    data["fallbackModel"] = [m for m in data["fallbackModel"] if m not in lost]
     if not data["fallbackModel"]:
         del data["fallbackModel"]
 for k in ("alwaysThinkingEnabled", "showThinkingSummaries", "skipWebFetchPreflight"):
@@ -1519,9 +1609,9 @@ settings = data.get("modelSettings")
 if not isinstance(settings, dict):
     settings = {}
 for name, effort in (("claude-opus-5-5", "xhigh"), ("claude-sonnet-5-5", "high"), ("claude-fable-5-2", "xhigh")):
-    if name == "claude-fable-5-2" and not fable_ok:
+    if (name == "claude-fable-5-2" and not fable_ok) or (name == "claude-opus-5-5" and not opus_ok):
         # Remove only the entry the installer itself wrote (effort and nothing else).
-        if settings.get(name) == {"effortLevel": "xhigh"}:
+        if settings.get(name) == {"effortLevel": effort}:
             del settings[name]
         continue
     entry = settings.get(name)
@@ -1565,7 +1655,8 @@ def atomic_json(p, obj, mode=0o600):
 
 atomic_json(path, data)
 print("claude_code_settings:", path)
-print("model:", data["model"], "| fallback:", ", ".join(data["fallbackModel"]) if isinstance(data["fallbackModel"], list) else data["fallbackModel"])
+fb = data.get("fallbackModel") or "—"
+print("model:", data["model"], "| fallback:", ", ".join(fb) if isinstance(fb, list) else fb)
 for n in notes:
     print("заметка:", n)
 PY
@@ -1771,6 +1862,7 @@ main() {
     resolve_key
     KEY_SOURCE="${KEY_SOURCE:-unknown}"
     prune_legacy_models
+    resolve_claude_models
     if probe_model "$MODEL_FABLE" strict; then
       FABLE_OK=1
       log "Модель $MODEL_FABLE: OK"
@@ -1802,7 +1894,7 @@ main() {
   log "Готово."
   log "Claude Desktop: $(app_version 2>/dev/null || echo unknown)"
   log "3P профиль: $SUPPORT_DIR/configLibrary"
-  log "Модели: $MODEL_SONNET, $MODEL_OPUS, $MODEL_HAIKU"
+  log "Модели Claude: $([[ "$SONNET_OK" -eq 1 ]] && printf '%s ' "$MODEL_SONNET")$([[ "$OPUS_OK" -eq 1 ]] && printf '%s ' "$MODEL_OPUS")$([[ "$HAIKU_OK" -eq 1 ]] && printf '%s' "$MODEL_HAIKU")"
   local extra
   extra="$(models_summary)"
   [[ -n "$extra" ]] && log "Доп. модели: $extra"
