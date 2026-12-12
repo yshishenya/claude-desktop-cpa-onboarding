@@ -241,6 +241,32 @@ ManifestType: installer
     Assert-True 'default: auto-updates are never touched' (-not $p.PSObject.Properties['disableAutoUpdates'])
     Assert-Equal 'default: auth scheme' $p.inferenceGatewayAuthScheme 'x-api-key'
 
+    # Keys an older app does not know are not written and are removed from an existing profile.
+    & {
+        function Get-CpaInstalledApp { return @{ Kind = 'legacy'; Version = [version]'18.0.0'; Path = 'x'; Package = $null } }
+        Write-CpaConfig 6>$null
+    }
+    $q = Get-TestProfile
+    Assert-True 'old app: newer keys are not written' (-not ($q.PSObject.Properties['artifactsDesignSystemsEnabled'] -or $q.PSObject.Properties['projectCoordinatorEnabled']))
+    Assert-Equal 'old app: the other artifacts keys stay' ([string]$q.artifactsEnabled) 'True'
+    & {
+        function Get-CpaInstalledApp { return @{ Kind = 'msix'; Version = [version]'19.9903.1.0'; Path = 'x'; Package = $null } }
+        Write-CpaConfig 6>$null
+    }
+    $q = Get-TestProfile
+    Assert-True 'current app: newer keys are written' (Test-FlagSet $q @('artifactsDesignSystemsEnabled', 'projectCoordinatorEnabled'))
+    $p = Get-TestProfile
+
+    # Replacing the old .exe build: -Yes agrees, no window and no -Yes leaves it alone.
+    $script:Opt.Yes = $true
+    Assert-True 'replace old app: -Yes agrees' (Confirm-CpaLegacyReplace)
+    $script:Opt.Yes = $false
+    $noWindow = & {
+        function Test-CpaInteractive { return $false }
+        Confirm-CpaLegacyReplace
+    }
+    Assert-True 'replace old app: no window and no -Yes means no' (-not $noWindow)
+
     # An old profile with the deprecated key is migrated; a user's own extension choice stays.
     Set-CpaProp $p 'isDesktopExtensionEnabled' $true
     $p | Add-Member -NotePropertyName 'chatTabEnabled' -NotePropertyValue $false
