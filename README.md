@@ -84,6 +84,14 @@ irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/
 > остаются на диске. Если ответить `n`, всё остальное настроится, но просмотр
 > файлов и Cowork не заработают.
 
+> [!NOTE]
+> **Платформа виртуальной машины.** Просмотру файлов и Cowork нужен компонент
+> Windows «Платформа виртуальной машины». Если он выключен, в конце скрипт
+> спросит `[Y/n]`, включить ли его. Нажмите <kbd>Enter</kbd>: Windows покажет
+> запрос разрешения администратора, и компонент включится. После этого
+> **перезагрузите компьютер**. Если ответить `n` или запустить скрипт с `-Yes`,
+> он только подскажет, как включить компонент вручную.
+
 ---
 
 ## macOS
@@ -207,7 +215,8 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 | **Mac:** `нужен пароль администратора, но терминал недоступен` | Запустите команду в приложении «Терминал». |
 | **Windows:** `0x80073CFF` | Windows запрещает ставить приложения не из Microsoft Store. Попросите администратора включить «Allow all trusted apps to install». |
 | **Windows:** `Установлена старая версия Claude Desktop (установщик .exe)` | Скрипт спросит, заменить ли её на новую. Согласитесь (<kbd>Enter</kbd> или `Y`): настройки и данные останутся на диске. Чтобы не отвечать на вопрос, добавьте `-Yes`. Если отказаться, вкладка Code работает, а просмотр файлов и Cowork нет. |
-| **Windows:** при просмотре таблицы (XLS, XLSX) и других файлов окно «This preview needs Claude's workspace. This installation of the desktop app doesn't include it» | Claude установлен старым установщиком `.exe`, а рабочему пространству (просмотр файлов, Cowork) нужна версия MSIX. Запустите команду установки из раздела [Windows](#windows) и согласитесь заменить старую версию. Кнопку «Reinstall» в окне не нажимайте. Пока можно открыть файл кнопкой «View as text anyway». Если после замены видите «requires the Virtual Machine Platform», включите её в «Компонентах Windows» и перезагрузите компьютер. |
+| **Windows:** при просмотре таблицы (XLS, XLSX) и других файлов окно «This preview needs Claude's workspace. This installation of the desktop app doesn't include it» | Claude установлен старым установщиком `.exe`, а рабочему пространству (просмотр файлов, Cowork) нужна версия MSIX. Запустите команду установки из раздела [Windows](#windows) и согласитесь заменить старую версию. Кнопку «Reinstall» в окне не нажимайте. Пока можно открыть файл кнопкой «View as text anyway». Если после замены видите «requires the Virtual Machine Platform», запустите установку ещё раз и согласитесь включить компонент (см. следующую строку). |
+| **Windows:** «This preview needs Claude's workspace. Claude's workspace requires the Virtual Machine Platform on Windows» | Выключен компонент Windows «Платформа виртуальной машины». Запустите установку ещё раз и согласитесь его включить, потом перезагрузите компьютер. Вручную: «Пуск» → «Включение или отключение компонентов Windows» → «Платформа виртуальной машины», перезагрузка. Если не помогло, включите виртуализацию (Intel VT-x или AMD SVM) в BIOS; на рабочем компьютере может понадобиться администратор. |
 | В Claude окно «Configuration may need attention»: `not a recognized configuration key` | Приложение старое и не знает новых настроек. Запустите установку ещё раз: на Windows скрипт заменит старую версию, а настройки, которых нет в вашей версии, не запишет. |
 | В Code долго идёт загрузка | Это первая докачка компонентов. Подождите несколько минут. |
 | Chat или Cowork просят войти в claude.ai | Работайте во вкладке Code. |
@@ -430,7 +439,7 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 | `--no-claude-code` | `-NoClaudeCode` | Не менять настройки Claude Code в терминале |
 | `--with-chat` | `-WithChat` | Устарело, ничего не делает: Chat входит в режим `standard` |
 | `--ask-key` | `-AskKey` | Не искать сохранённый ключ, спросить новый |
-| `--yes` | `-Yes` | Не задавать вопросов. На Windows это ещё и согласие заменить старую установку `.exe` на MSIX |
+| `--yes` | `-Yes` | Не задавать вопросов. На Windows это ещё и согласие заменить старую установку `.exe` на MSIX. Платформу виртуальной машины с `-Yes` скрипт сам не включает, а только подсказывает, как |
 | `--force` | `-Force` | Записать настройку, даже если ключ не прошёл проверку |
 | `--base-url URL` | `-BaseUrl URL` | Другой адрес CPA |
 | `--dmg-url URL` | — | Свой файл DMG или ZIP (проверка подлинности остаётся) |
@@ -506,8 +515,14 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
   (`msix_required`), поэтому после подтверждения `[Y/n]` (или с `-Yes`) её
   удаляют командой `Update.exe --uninstall -s`, но только после того, как новый
   пакет скачан и проверен. Без окна (нет интерактивного ввода) и без `-Yes`
-  старая установка остаётся, а скрипт предупреждает. Для Cowork нужна ещё
-  Virtual Machine Platform. Папка настроек —
+  старая установка остаётся, а скрипт предупреждает. Для просмотра файлов и Cowork нужна ещё
+  Virtual Machine Platform (`hcs_not_available`, если её нет). Установщик
+  определяет её по `Win32_OptionalFeature` или службе `vmcompute`. Если
+  компонента нет, он после подтверждения `[Y/n]` включает его командой
+  `dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart`
+  в окне с запросом прав администратора (код 0 или 3010 считается успехом) и
+  просит перезагрузиться. Без подтверждения (с `-Yes` или без окна) компонент не
+  трогается. Папка настроек —
   `%LOCALAPPDATA%\Claude-3p`; на Windows 10 с MSIX может быть в
   `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\Claude-3p`.
 - **Кодировка:** `install.ps1` сохранён в UTF-8 без BOM, чтобы работал
