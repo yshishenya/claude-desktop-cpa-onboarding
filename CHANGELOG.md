@@ -5,6 +5,28 @@
 
 ## [Не выпущено]
 
+## [1.2.3] — 2026-12-12
+
+### Исправлено
+
+- Проверка ключа больше не считает рабочий ключ неверным, если ему не выдана
+  модель Haiku. Проверочный запрос идёт к модели, которую ключ реально открывает
+  (Haiku, Sonnet, Opus, alias GPT). Если ключу не выдано ни одной модели,
+  установщик так и пишет.
+
+### Изменено
+
+- Профиль Claude Desktop теперь совпадает с профилем автора и по остальным
+  настройкам: `modelDiscoveryEnabled`, `skillScanningEnabled`,
+  `inferenceCredentialKind: static`, `inferenceGatewayManagedClaudeCode` и
+  `isDesktopExtensionEnabled`. Расширения (`.dxt`, `.mcpb`) теперь разрешены по
+  умолчанию; отключить: `--no-extensions` (`-NoExtensions`). `--with-extensions`
+  осталось, но ничего не делает. Запрет отправки диагностических данных
+  (`disableEssentialTelemetry`, `disableNonessentialTelemetry`,
+  `disableNonessentialServices`) уже был и остаётся.
+- В конце установки скрипт перечисляет, какие модели GPT попали в список, а каких
+  нет (ключу не выданы), и что сказать администратору.
+
 ## [1.2.2] — 2026-12-12
 
 ### Изменено
@@ -74,7 +96,8 @@
 
 - Первый выпуск: установщик Claude Desktop для macOS с подключением к CPA.
 
-[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.2...HEAD
+[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.3...HEAD
+[1.2.3]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.1.0...v1.2.0

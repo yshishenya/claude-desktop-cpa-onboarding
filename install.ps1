@@ -37,6 +37,7 @@ param(
     [switch]$WithChat,
     [switch]$CodeOnly,
     [switch]$WithExtensions,
+    [switch]$NoExtensions,
     [switch]$KeepTelemetry,
     [switch]$NoClaudeCode,
     [switch]$Force,
@@ -106,7 +107,8 @@ $script:Opt = @{
     NoRestart      = [bool]$NoRestart
     WithChat       = [bool]$WithChat   # deprecated: accepted, does nothing (Chat is part of desktopHome=standard)
     CodeOnly       = [bool]$CodeOnly
-    WithExtensions = [bool]$WithExtensions
+    WithExtensions = (-not [bool]$NoExtensions)   # on by default
+    WithExtensionsLegacy = [bool]$WithExtensions  # deprecated: accepted, does nothing (extensions are on by default)
     KeepTelemetry  = [bool]$KeepTelemetry
     NoClaudeCode   = [bool]$NoClaudeCode
     Force          = [bool]$Force
@@ -128,6 +130,8 @@ $script:CpaKeySource = ''
 $script:CpaFableOk = $false
 # Claude models the key can use (true until a probe shows a definite refusal).
 $script:CpaClaudeOk = @{ 'claude-sonnet-5-5' = $true; 'claude-opus-5-5' = $true; 'claude-haiku-5-5' = $true }
+$script:CpaMainAdded = @()
+$script:CpaMainSkipped = @()
 
 # --- output ------------------------------------------------------------------
 
@@ -168,8 +172,10 @@ claude-desktop-cpa — установка/обновление Claude Desktop н
   -CodeOnly        Только вкладка Code: скрыть Chat, Cowork и Artifacts
                    (desktopHome=off). По умолчанию включён режим standard.
   -WithChat        Устарело и ничего не делает: Chat входит в режим standard.
-  -WithExtensions  Разрешить расширения Claude Desktop (.dxt, .mcpb).
-                   По умолчанию выключено: расширение запускает чужой код.
+  -NoExtensions    Не разрешать расширения Claude Desktop (.dxt, .mcpb).
+                   По умолчанию они разрешены, как в настройках автора.
+                   Расширение запускает код, поэтому ставьте только доверенные.
+  -WithExtensions  Устарело: расширения и так включены по умолчанию.
   -KeepTelemetry   Не блокировать телеметрию Claude Desktop и Claude Code.
   -NoClaudeCode    Не трогать %USERPROFILE%\.claude\settings.json
                    (Claude Code в терминале).
@@ -798,6 +804,21 @@ function Write-CpaKeyDiagnostic {
     }
 }
 
+# Which model to use for the key check: Haiku, Sonnet or Opus if the key holds one,
+# else a Claude Code alias, else the first model in the list. $null when the list is empty.
+function Select-CpaPingModel {
+    param([string[]]$Ids)
+    $Ids = @($Ids | Where-Object { $_ })
+    foreach ($name in @($script:CpaConst.ModelHaiku, $script:CpaConst.ModelSonnet, $script:CpaConst.ModelOpus)) {
+        if ($Ids -contains $name) { return $name }
+    }
+    foreach ($id in $Ids) {
+        if ($id.EndsWith('-claude-code')) { return $id }
+    }
+    if ($Ids.Count -gt 0) { return $Ids[0] }
+    return $null
+}
+
 function Test-CpaKey {
     param([string]$ApiKey)
     $base = $script:Opt.BaseUrl
@@ -808,19 +829,27 @@ function Test-CpaKey {
         if (@(400, 401, 403) -contains $models.Status) { Write-CpaKeyDiagnostic $ApiKey }
         return $false
     }
+    $ids = @()
     try {
-        $ids = @((($models.Body | ConvertFrom-Json).data) | ForEach-Object { $_.id })
+        $ids = @((($models.Body | ConvertFrom-Json).data) | ForEach-Object { $_.id } | Where-Object { $_ })
         $summary = ($script:CpaConst.Models | ForEach-Object { '{0}={1}' -f $_.name, $(if ($ids -contains $_.name) { 'yes' } else { 'no' }) }) -join '; '
         Write-CpaLog ("  models=$($ids.Count); $summary")
     } catch { Write-Verbose 'Model list is not JSON.' }
 
-    $body = '{"model":"' + $script:CpaConst.ModelHaiku + '","max_tokens":8,"messages":[{"role":"user","content":"ping"}]}'
+    # Ping a model the key really holds. CPA answers 401 both for a wrong key and for a
+    # model that was not granted, so pinging Haiku would call a valid key without Haiku wrong.
+    $pingModel = Select-CpaPingModel -Ids $ids
+    if (-not $pingModel) {
+        Write-CpaWarn 'Ключ принят, но ни одной модели ему не выдано. Попросите администратора CPA выдать модели.'
+        return $false
+    }
+    $body = '{"model":"' + $pingModel + '","max_tokens":8,"messages":[{"role":"user","content":"ping"}]}'
     $headers['anthropic-version'] = '2023-06-01'
     $msg = Invoke-CpaHttp -Method 'POST' -Url ($base + '/v1/messages') -Headers $headers -Body $body -TimeoutSec 40
     if ($msg.Status -eq 200) {
         try {
             if ((($msg.Body | ConvertFrom-Json).type) -eq 'message') {
-                Write-CpaLog ("  Claude-модель $($script:CpaConst.ModelHaiku): OK")
+                Write-CpaLog ("  Проверочный запрос к модели ${pingModel}: OK")
                 return $true
             }
         } catch { Write-Verbose 'Message response is not JSON.' }
@@ -1121,12 +1150,16 @@ function Add-CpaMainModel {
     $good = New-Object System.Collections.ArrayList
     $skipped = New-Object System.Collections.ArrayList
     Write-CpaLog 'Проверяю основные модели CPA...'
+    $script:CpaMainAdded = @()
+    $script:CpaMainSkipped = @()
     foreach ($spec in $script:CpaConst.MainModels) {
         if (Test-CpaModelAccess $spec.name) {
             $null = $good.Add(('{0}={1}={2}' -f $spec.name, $spec.label, $spec.behavesAs))
+            $script:CpaMainAdded += $spec.label
             Write-CpaLog ('  ' + $spec.name + ': OK')
         } else {
             $null = $skipped.Add($spec.name)
+            $script:CpaMainSkipped += $spec.label
         }
     }
     if ($good.Count -eq 0) {
@@ -1246,8 +1279,13 @@ function Write-CpaConfig {
     Set-CpaProp $profileData 'inferenceGatewayAuthScheme' 'x-api-key'
     Set-CpaProp $profileData 'inferenceModels' $models
     Set-CpaProp $profileData 'disableDeploymentModeChooser' $true
-    Set-CpaProp $profileData 'modelDiscoveryEnabled' $false
+    Set-CpaProp $profileData 'modelDiscoveryEnabled' $true
     Set-CpaProp $profileData 'inferenceStreamIdleTimeoutSec' 1800
+    # Same as the author's profile: a static key, Claude Code in gateway mode,
+    # and scanning of skills.
+    Set-CpaProp $profileData 'inferenceCredentialKind' 'static'
+    Set-CpaProp $profileData 'inferenceGatewayManagedClaudeCode' $true
+    Set-CpaProp $profileData 'skillScanningEnabled' $true
     # The built-in browser pane and 1M context where a model has it.
     Set-CpaProp $profileData 'builtinBrowserEnabled' $true
     Set-CpaProp $profileData 'modelPrefer1mContext' $true
@@ -1659,6 +1697,15 @@ function Invoke-CpaMain {
         Write-CpaLog 'Готово.'
         Write-CpaLog ('Claude Desktop: ' + $app.Version)
         Write-CpaLog ('3P профиль: ' + (Join-Path (Get-CpaSupportDir) 'configLibrary'))
+        $claudeInList = @($script:CpaConst.ModelSonnet, $script:CpaConst.ModelOpus, $script:CpaConst.ModelHaiku | Where-Object { $script:CpaClaudeOk[$_] })
+        Write-CpaLog ('Модели Claude: ' + ($claudeInList -join ' '))
+        if ($script:Opt.MainModels) {
+            if ($script:CpaMainAdded.Count -gt 0) { Write-CpaLog ('Модели GPT в списке: ' + ($script:CpaMainAdded -join ', ')) }
+            if ($script:CpaMainSkipped.Count -gt 0) {
+                Write-CpaWarn ('Модели GPT, которых нет в списке (ключу не выданы): ' + ($script:CpaMainSkipped -join ', '))
+                Write-CpaWarn 'Передайте это администратору CPA и запустите установку ещё раз.'
+            }
+        }
         Write-CpaLog 'Откройте вкладку Code. Если Chat просит войти в claude.ai, работайте во вкладке Code.'
         if ($claudeCodeOk) { Write-CpaLog 'Claude Code в терминале тоже настроен: команда claude.' }
         Write-CpaLog 'Первый запуск Code может докачивать компоненты — это не вход в аккаунт.'

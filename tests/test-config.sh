@@ -43,7 +43,7 @@ assert $1, p
 }
 
 # --- Claude Desktop profile: the default (standard) ---------------------------
-CODE_ONLY=0 FABLE_OK=1 WITH_EXTENSIONS=0 KEEP_TELEMETRY=0
+CODE_ONLY=0 FABLE_OK=1 WITH_EXTENSIONS=1 KEEP_TELEMETRY=0
 write_config >/dev/null
 assert_profile 'p["desktopHome"] == "standard"'
 assert_profile '"chatTabEnabled" not in p and "coworkTabEnabled" not in p'
@@ -54,7 +54,9 @@ assert_profile 'p["defaultModelEffort"] == "high" and p["alwaysStartWithDefaultM
 assert_profile 'all(p[k] is True for k in ("artifactsEnabled", "artifactsDesignEnabled", "artifactsSlidesEnabled", "artifactsDesignSystemsEnabled", "projectCoordinatorEnabled"))'
 assert_profile 'p["builtinBrowserEnabled"] is True and p["modelPrefer1mContext"] is True'
 assert_profile 'all(p[k] is True for k in ("disableEssentialTelemetry", "disableNonessentialTelemetry", "disableNonessentialServices"))'
-assert_profile '"isDesktopExtensionEnabled" not in p'
+# Everything else from the author's own profile: extensions, skill scanning, model discovery, static key.
+assert_profile 'p["isDesktopExtensionEnabled"] is True and p["skillScanningEnabled"] is True'
+assert_profile 'p["modelDiscoveryEnabled"] is True and p["inferenceCredentialKind"] == "static" and p["inferenceGatewayManagedClaudeCode"] is True'
 assert_profile '"disableAutoUpdates" not in p'
 assert_profile 'p["inferenceGatewayBaseUrl"] == "https://cpa.example.test" and p["inferenceGatewayAuthScheme"] == "x-api-key"'
 
@@ -69,9 +71,15 @@ p["isDesktopExtensionEnabled"] = True  # a user's own choice must not be touched
 json.dump(p, open(sys.argv[1], "w"))
 PY
 inspect_config | grep -q '^deprecated_key: chatTabEnabled' || fail "inspect_config must flag the deprecated key"
+WITH_EXTENSIONS=0   # --no-extensions: the user's own value stays as it is
 write_config >/dev/null
 assert_profile '"chatTabEnabled" not in p'
 assert_profile 'p["desktopHome"] == "standard"'
+assert_profile 'p["isDesktopExtensionEnabled"] is True'
+rm -rf "$SUPPORT_DIR"
+write_config >/dev/null
+assert_profile '"isDesktopExtensionEnabled" not in p'
+WITH_EXTENSIONS=1
 
 # --- options ---------------------------------------------------------------
 CODE_ONLY=1 FABLE_OK=0 WITH_EXTENSIONS=1 KEEP_TELEMETRY=1
@@ -209,6 +217,36 @@ curl() { printf '503'; }
 probe_model "claude-opus-5-5" denied || fail "a server error must not remove a model"
 curl() { printf '000'; }
 probe_model "claude-opus-5-5" denied || fail "a network failure must not remove a model"
+SONNET_OK=1 OPUS_OK=1 HAIKU_OK=1
+
+# Key check: it pings a model the key holds. A valid key without Haiku is not "wrong".
+curl() {
+  local out="" data="" url="" prev="" a model
+  for a in "$@"; do
+    case "$prev" in -o) out="$a" ;; --data-binary) data="${a#@}" ;; esac
+    prev="$a"
+    url="$a"
+  done
+  if [[ "$url" == */v1/models ]]; then
+    printf '{"data":[{"id":"%s"}]}' "$STUB_IDS" > "$out"
+    printf '200'
+    return 0
+  fi
+  model="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["model"])' "$data")"
+  printf '%s\n' "$model" >> "$tmp_pings"
+  case " $STUB_DENY " in *" $model "*) printf '401' ;; *) printf '200' ;; esac
+  printf '{"type":"message"}' > "$out"
+}
+tmp_pings="$(mktemp)"
+STUB_DENY="claude-haiku-5-5"; STUB_IDS="claude-sonnet-5-5"
+validate_key "k" >/dev/null 2>&1 || fail "a key without Haiku, but with Sonnet, must pass the key check"
+[[ "$(tail -1 "$tmp_pings")" == "claude-sonnet-5-5" ]] || fail "the key check must ping Sonnet when Haiku is not granted"
+STUB_DENY=""; STUB_IDS="haiku-luna-6-claude-code"
+validate_key "k" >/dev/null 2>&1 || fail "a key with only a GPT alias must pass the key check"
+[[ "$(tail -1 "$tmp_pings")" == "haiku-luna-6-claude-code" ]] || fail "the key check must ping the alias the key holds"
+STUB_IDS=""
+if validate_key "k" >/dev/null 2>&1; then fail "a key with no models must not pass the key check"; fi
+rm -f "$tmp_pings"
 SONNET_OK=1 OPUS_OK=1 HAIKU_OK=1
 
 # The profile lists only the models the key can use, Sonnet first.
