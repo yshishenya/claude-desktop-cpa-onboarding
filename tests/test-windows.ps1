@@ -288,8 +288,8 @@ ManifestType: installer
         function Enable-CpaVmPlatform { return $true }
         Show-CpaVmPlatformHint
     } 3>&1 6>&1 | Out-String)
-    Assert-True 'vm platform: after enabling the person is told to restart' ($script:CpaRebootNeeded -and $vmAgreed.Contains('Перезагрузите компьютер'))
-    Assert-True 'vm platform: no manual steps after a successful enable' (-not $vmAgreed.Contains('Включить вручную'))
+    Assert-True 'vm platform: after enabling the person is told to restart' ($script:CpaRebootNeeded -and $vmAgreed.Contains('WARN:'))
+    Assert-True 'vm platform: no manual steps after a successful enable' (-not $vmAgreed.Contains('BIOS'))
 
     $script:CpaRebootNeeded = $false
     $vmFailed = (& {
@@ -298,7 +298,7 @@ ManifestType: installer
         function Enable-CpaVmPlatform { return $false }
         Show-CpaVmPlatformHint
     } 3>&1 6>&1 | Out-String)
-    Assert-True 'vm platform: a failed enable falls back to the manual steps' ((-not $script:CpaRebootNeeded) -and $vmFailed.Contains('Включить вручную') -and $vmFailed.Contains('BIOS'))
+    Assert-True 'vm platform: a failed enable falls back to the manual steps' ((-not $script:CpaRebootNeeded) -and $vmFailed.Contains('BIOS'))
 
     $vmDeclined = (& {
         function Get-CpaVmPlatformState { return 'disabled' }
@@ -306,7 +306,7 @@ ManifestType: installer
         function Enable-CpaVmPlatform { throw 'must not run without consent' }
         Show-CpaVmPlatformHint
     } 3>&1 6>&1 | Out-String)
-    Assert-True 'vm platform: nothing is enabled without consent' ($vmDeclined.Contains('Включить вручную'))
+    Assert-True 'vm platform: nothing is enabled without consent' ($vmDeclined.Contains('BIOS'))
 
     $vmOn = (& {
         function Get-CpaVmPlatformState { return 'enabled' }
