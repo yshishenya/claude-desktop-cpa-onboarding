@@ -5,6 +5,27 @@
 
 ## [Не выпущено]
 
+## [1.2.4] — 2026-12-12
+
+### Исправлено
+
+- **Windows:** если Claude Desktop установлен старым установщиком `.exe`, скрипт
+  теперь предлагает заменить его на новую версию (MSIX) и делает это сам:
+  сначала скачивает и проверяет новый пакет, потом удаляет старую версию и
+  ставит новую. Без этого не работали просмотр файлов (XLS и другие) и Cowork.
+  Согласие: вопрос `[Y/n]` или `-Yes`; без окна и без `-Yes` старая версия не
+  трогается. Настройки и данные остаются на диске.
+- Настройки `artifactsDesignSystemsEnabled` и `projectCoordinatorEnabled`
+  пишутся только для приложения, которое их знает (от 19.9903.1 и 18.57950.1).
+  У старой версии они вызывали окно «Configuration may need attention»; из
+  уже записанного профиля они убираются.
+
+### Изменено
+
+- README приведён в соответствие с поведением установщика: расширения включены
+  по умолчанию, описана замена старой установки `.exe`, зависимость настроек от
+  версии приложения и проверка ключа по выданной модели.
+
 ## [1.2.3] — 2026-12-12
 
 ### Исправлено
@@ -96,7 +117,8 @@
 
 - Первый выпуск: установщик Claude Desktop для macOS с подключением к CPA.
 
-[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.3...HEAD
+[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.4...HEAD
+[1.2.4]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.0...v1.2.1

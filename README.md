@@ -16,7 +16,8 @@
   а также Chat, Cowork и Artifacts (макеты и презентации).
 - **Claude Code** в терминале (команда `claude`) с теми же настройками.
 - Готовый список моделей: **Sonnet 5.5** (по умолчанию), **Opus 5.5**,
-  **Haiku 5.5**, **Fable 5.2** и модели GPT.
+  **Haiku 5.5**, **Fable 5.2** и модели GPT. В списке будут только те модели,
+  которые администратор открыл вашему ключу.
 - Всё работает через сервер вашей команды (он называется **CPA**). Заводить
   свой аккаунт на claude.ai **не нужно**.
 
@@ -73,6 +74,15 @@ irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/
 те, что открыл ваш ключ: Claude Sonnet 5.5, Opus 5.5, Haiku 5.5, Fable 5.2 и
 модели GPT. Если какой-то модели нет, скрипт в конце напишет, какой именно и что
 сказать администратору.
+
+> [!NOTE]
+> **Если Claude уже стоит на компьютере старым установщиком (`.exe`).**
+> Такая версия не умеет просмотр файлов (например, таблиц XLS) и Cowork, а часть
+> настроек не знает. Скрипт увидит её и спросит `[Y/n]`, заменить ли её на
+> новую. Нажмите <kbd>Enter</kbd>. Сначала он скачает и проверит новый пакет,
+> потом удалит старую версию и поставит новую. Ваши разговоры и настройки
+> остаются на диске. Если ответить `n`, всё остальное настроится, но просмотр
+> файлов и Cowork не заработают.
 
 ---
 
@@ -141,14 +151,21 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 - Включил в Claude Desktop режим **standard**: Code, Chat, анализ файлов, Cowork,
   Artifacts (с Design и Slides), Project coordinator и **встроенный браузер**.
   Для моделей, которые это умеют, включён контекст 1M.
+- Включил автоматический список моделей, проверку навыков (skills) и
+  **расширения** Claude Desktop (файлы `.dxt` и `.mcpb`).
 - Отключил отправку статистики использования и отчётов об ошибках в Anthropic.
 - Оставил **автообновления** включёнными: Claude обновляется сам.
 - Записал настройки Claude Code в терминале. Ваши прежние настройки в этом
   файле сохранены, а копия файла лежит рядом (`settings.json.bak-cpa-…`).
+- Записал только те настройки, которые знает ваша версия приложения. Если
+  приложение старое, новые настройки пропускаются, чтобы не появлялось окно
+  «Configuration may need attention».
 
-Расширения Claude Desktop (файлы `.dxt` и `.mcpb`) по умолчанию **выключены**:
-расширение запускает чужую программу на вашем компьютере. Включить: см.
-[«Изменить настройку»](#изменить-настройку).
+> [!WARNING]
+> Расширение запускает программу на вашем компьютере. Ставьте только расширения
+> от тех, кому доверяете. Не нужны расширения — запустите установку с
+> параметром `--no-extensions` (macOS) или `-NoExtensions` (Windows), см.
+> [«Изменить настройку»](#изменить-настройку).
 
 > [!NOTE]
 > Мы проверили вкладку Code и Claude Code. Если Chat или Cowork просят войти в
@@ -189,7 +206,9 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 | `Не удалось закрыть Claude` | Закройте Claude вручную и запустите команду снова. На Windows закройте и значок Claude у часов. |
 | **Mac:** `нужен пароль администратора, но терминал недоступен` | Запустите команду в приложении «Терминал». |
 | **Windows:** `0x80073CFF` | Windows запрещает ставить приложения не из Microsoft Store. Попросите администратора включить «Allow all trusted apps to install». |
-| **Windows:** `старая версия Claude Desktop (установщик .exe)` | Вкладка Code работает. Режиму Cowork нужна новая версия: удалите Claude в «Параметры → Приложения» и запустите команду снова. |
+| **Windows:** `Установлена старая версия Claude Desktop (установщик .exe)` | Скрипт спросит, заменить ли её на новую. Согласитесь (<kbd>Enter</kbd> или `Y`): настройки и данные останутся на диске. Чтобы не отвечать на вопрос, добавьте `-Yes`. Если отказаться, вкладка Code работает, а просмотр файлов и Cowork нет. |
+| **Windows:** при просмотре таблицы (XLS, XLSX) и других файлов окно «This preview needs Claude's workspace. This installation of the desktop app doesn't include it» | Claude установлен старым установщиком `.exe`, а рабочему пространству (просмотр файлов, Cowork) нужна версия MSIX. Запустите команду установки из раздела [Windows](#windows) и согласитесь заменить старую версию. Кнопку «Reinstall» в окне не нажимайте. Пока можно открыть файл кнопкой «View as text anyway». Если после замены видите «requires the Virtual Machine Platform», включите её в «Компонентах Windows» и перезагрузите компьютер. |
+| В Claude окно «Configuration may need attention»: `not a recognized configuration key` | Приложение старое и не знает новых настроек. Запустите установку ещё раз: на Windows скрипт заменит старую версию, а настройки, которых нет в вашей версии, не запишет. |
 | В Code долго идёт загрузка | Это первая докачка компонентов. Подождите несколько минут. |
 | Chat или Cowork просят войти в claude.ai | Работайте во вкладке Code. |
 | В списке нет моделей GPT, хотя установка прошла | Ключу не выданы alias моделей GPT. Claude Desktop не принимает имена с `gpt`, поэтому сырые имена `gpt-6.2-astra` и подобные не помогают. Скрипт выводит, каких alias не хватает. Передайте это администратору: он выдаёт alias через `scripts/sync-cpa-main-models.py`. Потом запустите установку ещё раз. |
@@ -411,7 +430,7 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 | `--no-claude-code` | `-NoClaudeCode` | Не менять настройки Claude Code в терминале |
 | `--with-chat` | `-WithChat` | Устарело, ничего не делает: Chat входит в режим `standard` |
 | `--ask-key` | `-AskKey` | Не искать сохранённый ключ, спросить новый |
-| `--yes` | `-Yes` | Не задавать вопросов |
+| `--yes` | `-Yes` | Не задавать вопросов. На Windows это ещё и согласие заменить старую установку `.exe` на MSIX |
 | `--force` | `-Force` | Записать настройку, даже если ключ не прошёл проверку |
 | `--base-url URL` | `-BaseUrl URL` | Другой адрес CPA |
 | `--dmg-url URL` | — | Свой файл DMG или ZIP (проверка подлинности остаётся) |
@@ -425,18 +444,29 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 `alwaysStartWithDefaultModel: true`, при `standard` ещё `artifactsEnabled`,
 `artifactsDesignEnabled`, `artifactsSlidesEnabled`,
 `artifactsDesignSystemsEnabled` и `projectCoordinatorEnabled`, всегда
-`builtinBrowserEnabled` и `modelPrefer1mContext`, как у автора
-`modelDiscoveryEnabled`, `skillScanningEnabled`,
-`isDesktopExtensionEnabled` (без `--no-extensions`),
-`inferenceCredentialKind: static` и `inferenceGatewayManagedClaudeCode`, а также
-запрет отправки диагностических данных: `disableEssentialTelemetry`,
-`disableNonessentialTelemetry` и `disableNonessentialServices`
-(без `--keep-telemetry`). Для Claude Code то же делает `DISABLE_TELEMETRY=1`.
-Расширения запускают код на вашем компьютере, поэтому ставьте только
-доверенные. Устаревшие
-`chatTabEnabled`, `coworkTabEnabled` и `chatAdvancedFileAnalysisEnabled`
-удаляются: Claude Desktop перестаёт их принимать 2026-12-17. Автообновления не
-трогаются. «Block nonessential services» отключает значки коннекторов и
+`builtinBrowserEnabled` и `modelPrefer1mContext`, `modelDiscoveryEnabled`,
+`skillScanningEnabled`, `isDesktopExtensionEnabled` (включено, выключается
+параметром `--no-extensions`), `inferenceCredentialKind: static` и
+`inferenceGatewayManagedClaudeCode`, а также запрет отправки диагностических
+данных: `disableEssentialTelemetry`, `disableNonessentialTelemetry` и
+`disableNonessentialServices` (без `--keep-telemetry`). Для Claude Code то же
+делает `DISABLE_TELEMETRY=1`. Расширения запускают код на компьютере
+пользователя, поэтому ставьте только доверенные.
+
+**Настройки зависят от версии приложения.** Установщик читает версию
+установленного Claude Desktop и не пишет ключи, которых она не знает (иначе
+приложение показывает «Configuration may need attention»). Если версия
+неизвестна, ключи пишутся. Уже записанные ключи, которых старая версия не
+знает, из профиля убираются.
+
+| Ключ | С какой версии |
+|---|---|
+| `projectCoordinatorEnabled` | 18.57950.1 |
+| `artifactsDesignSystemsEnabled` | 19.9903.1 |
+
+Устаревшие `chatTabEnabled`, `coworkTabEnabled` и
+`chatAdvancedFileAnalysisEnabled` удаляются: Claude Desktop перестаёт их
+принимать 2026-12-17. Автообновления не трогаются. «Block nonessential services» отключает значки коннекторов и
 размещённые превью и виджеты MCP Apps; сами Artifacts при этом показываются
 локально.
 
@@ -459,8 +489,11 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 **Устройство.** Настройка пишется в профиль режима third-party inference
 (3P): `configLibrary\<uuid>.json`, `configLibrary\_meta.json` и
 `claude_desktop_config.json` (`deploymentMode: "3p"`) в папке `Claude-3p`. Ключ
-проверяется запросами `GET /v1/models` и `POST /v1/messages` к
-`claude-haiku-5-5`.
+проверяется запросом `GET /v1/models`, затем пробным `POST /v1/messages` к
+модели, которая ключу выдана (по очереди Haiku, Sonnet, Opus, alias на `-claude-code`,
+первая модель из списка). Если ни одна не выдана, установщик пишет «Ключ принят,
+но ни одной модели ему не выдано». CPA отвечает `401` и на неверный ключ, и на
+модель, которая ключу не выдана.
 
 - **Mac:** источник — Homebrew cask API `formulae.brew.sh/api/cask/claude.json`.
   Проверки: SHA256, bundle id, `codesign`, Team ID `Q6L2SF6YDW`, `spctl`
@@ -469,7 +502,12 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
   манифеста winget. Проверки: SHA256, имя пакета и идентификатор издателя
   `pzs8sxrjxfjjc`, подпись Authenticode (`Valid`, Anthropic), затем сама
   Windows при установке. Ставится на пользователя, права администратора не
-  нужны. Старая установка `.exe` не трогается. Папка настроек —
+  нужны. Старая установка `.exe` (Squirrel) не даёт просмотра файлов и Cowork
+  (`msix_required`), поэтому после подтверждения `[Y/n]` (или с `-Yes`) её
+  удаляют командой `Update.exe --uninstall -s`, но только после того, как новый
+  пакет скачан и проверен. Без окна (нет интерактивного ввода) и без `-Yes`
+  старая установка остаётся, а скрипт предупреждает. Для Cowork нужна ещё
+  Virtual Machine Platform. Папка настроек —
   `%LOCALAPPDATA%\Claude-3p`; на Windows 10 с MSIX может быть в
   `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\Claude-3p`.
 - **Кодировка:** `install.ps1` сохранён в UTF-8 без BOM, чтобы работал

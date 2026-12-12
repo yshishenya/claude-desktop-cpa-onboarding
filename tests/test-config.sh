@@ -42,6 +42,9 @@ assert $1, p
 " || fail "profile check failed: $1"
 }
 
+# The tests must not depend on the Claude app installed on this computer.
+app_version() { printf '%s' "${TEST_APP_VERSION:-}"; }
+
 # --- Claude Desktop profile: the default (standard) ---------------------------
 CODE_ONLY=0 FABLE_OK=1 WITH_EXTENSIONS=1 KEEP_TELEMETRY=0
 write_config >/dev/null
@@ -59,6 +62,16 @@ assert_profile 'p["isDesktopExtensionEnabled"] is True and p["skillScanningEnabl
 assert_profile 'p["modelDiscoveryEnabled"] is True and p["inferenceCredentialKind"] == "static" and p["inferenceGatewayManagedClaudeCode"] is True'
 assert_profile '"disableAutoUpdates" not in p'
 assert_profile 'p["inferenceGatewayBaseUrl"] == "https://cpa.example.test" and p["inferenceGatewayAuthScheme"] == "x-api-key"'
+
+# --- keys an older app does not know are not written (and are removed) --------
+TEST_APP_VERSION="18.0.0" write_config >/dev/null
+assert_profile '"artifactsDesignSystemsEnabled" not in p and "projectCoordinatorEnabled" not in p and p["artifactsEnabled"] is True'
+TEST_APP_VERSION="18.57950.1" write_config >/dev/null
+assert_profile 'p["projectCoordinatorEnabled"] is True and "artifactsDesignSystemsEnabled" not in p'
+TEST_APP_VERSION="19.9903.1" write_config >/dev/null
+assert_profile 'p["projectCoordinatorEnabled"] is True and p["artifactsDesignSystemsEnabled"] is True'
+TEST_APP_VERSION="" write_config >/dev/null
+assert_profile 'p["projectCoordinatorEnabled"] is True and p["artifactsDesignSystemsEnabled"] is True'
 
 # --- an old profile with the deprecated key is migrated -----------------------
 lib="$SUPPORT_DIR/configLibrary"

@@ -1342,12 +1342,25 @@ write_config() {
   printf '%s' "$KEY" > "$keyfile"
 
   python3 - "$SUPPORT_DIR" "$BASE_URL" "$CODE_ONLY" "$PROFILE_NAME" "$keyfile" "$MODELS_FILE" \
-    "$FABLE_OK" "$WITH_EXTENSIONS" "$KEEP_TELEMETRY" "$SONNET_OK" "$OPUS_OK" "$HAIKU_OK" <<'PY'
-import datetime, json, os, shutil, sys, uuid
+    "$FABLE_OK" "$WITH_EXTENSIONS" "$KEEP_TELEMETRY" "$SONNET_OK" "$OPUS_OK" "$HAIKU_OK" \
+    "$(app_version)" <<'PY'
+import datetime, json, os, re, shutil, sys, uuid
 
 support, base, code_only_s, profile_name, keyfile, models_file = sys.argv[1:7]
 fable_ok, with_extensions, keep_telemetry = (a == "1" for a in sys.argv[7:10])
 sonnet_ok, opus_ok, haiku_ok = (a == "1" for a in sys.argv[10:13])
+app_version = sys.argv[13] if len(sys.argv) > 13 else ""
+
+
+def app_has(minimum):
+    """True when the installed app is at least this version, or the version is unknown.
+    An older app prints "not a recognized configuration key" for newer keys."""
+    found = re.match(r"\d+(\.\d+){0,3}", app_version.strip())
+    if not found:
+        return True
+    have = [int(x) for x in found.group(0).split(".")]
+    need = [int(x) for x in minimum.split(".")]
+    return have >= need
 base = base.rstrip("/")
 code_only = code_only_s == "1"
 key = open(keyfile, encoding="utf-8").read().strip()
@@ -1499,9 +1512,14 @@ if not code_only:
         "artifactsEnabled": True,
         "artifactsDesignEnabled": True,
         "artifactsSlidesEnabled": True,
-        "artifactsDesignSystemsEnabled": True,
-        "projectCoordinatorEnabled": True,
     })
+    # Newer keys: an older app does not know them and warns "not a recognized
+    # configuration key", so they are written only for an app that has them.
+    for new_key, since in (("artifactsDesignSystemsEnabled", "19.9903.1"), ("projectCoordinatorEnabled", "18.57950.1")):
+        if app_has(since):
+            profile[new_key] = True
+        else:
+            profile.pop(new_key, None)  # left by an earlier run: remove it so the warning goes away
 if with_extensions:
     profile["isDesktopExtensionEnabled"] = True
 if not keep_telemetry:

@@ -188,7 +188,8 @@ claude-desktop-cpa — установка/обновление Claude Desktop н
                    или ID=Подпись=Claude-модель. Можно несколько через запятую.
                    Пример: -AddModel 'claude-opus-4-8=Opus 4.8'
   -RemoveModel ID  Убрать модель, добавленную через -AddModel.
-  -Yes             Не задавать вопросов (если ключ уже найден).
+  -Yes             Не задавать вопросов (если ключ уже найден). Старая версия
+                   Claude Desktop (.exe) заменяется на новую без вопроса.
   -AskKey          Не искать сохранённый ключ, а спросить новый
                    (например, после замены или отзыва ключа).
   -Force           Записать настройку, даже если проверка ключа не прошла.
@@ -589,16 +590,61 @@ function New-CpaTempDir {
     return $dir
 }
 
+# Is the installed app at least this version? True when the version is unknown.
+function Test-CpaAppHasVersion {
+    param([string]$Minimum)
+    $app = Get-CpaInstalledApp
+    if (-not $app -or -not $app.Version) { return $true }
+    return ($app.Version -ge [version]$Minimum)
+}
+
+# May the old .exe build be replaced? Yes with -Yes, otherwise ask; with no window and
+# no -Yes the old app is left alone.
+function Confirm-CpaLegacyReplace {
+    if ($script:Opt.Yes) { return $true }
+    if (-not (Test-CpaInteractive)) { return $false }
+    $answer = Read-Host 'Установлена старая версия Claude Desktop. Заменить её на новую? Настройки и данные останутся на диске. [Y/n]'
+    return ($answer -notmatch '^\s*(n|no|н|нет)\s*$')
+}
+
+# Removes the old Squirrel build with its own uninstaller. Returns $true when claude.exe is gone.
+function Uninstall-CpaLegacyApp {
+    param($Legacy)
+    $root = Split-Path -Parent $Legacy.Path
+    $updater = Join-Path $root 'Update.exe'
+    if (-not (Test-Path -LiteralPath $updater -PathType Leaf)) { return $false }
+    try {
+        $null = Start-Process -FilePath $updater -ArgumentList @('--uninstall', '-s') -Wait -PassThru -ErrorAction Stop
+    } catch {
+        Write-CpaWarn ('Удаление старой версии не запустилось: ' + $_.Exception.Message)
+        return $false
+    }
+    for ($i = 0; $i -lt 40; $i++) {
+        if (-not (Test-Path -LiteralPath $Legacy.Path -PathType Leaf)) { return $true }
+        Start-Sleep -Milliseconds 500
+    }
+    return $false
+}
+
 function Install-CpaApp {
     $app = Get-CpaInstalledApp
     if ($app -and $script:Opt.NoUpdate) {
         Write-CpaLog ("Claude Desktop $($app.Version) установлен; обновление отключено.")
         return
     }
+    # The old .exe build lacks Claude's workspace (file previews, Cowork) and newer settings.
+    # Replace it with the current MSIX, but only after the new package is downloaded and
+    # verified, so a failed download never leaves the person without the app.
+    $legacy = $null
     if ($app -and $app.Kind -eq 'legacy') {
-        Write-CpaWarn 'Установлена старая версия Claude Desktop (установщик .exe). Она обновляется сама, поэтому скрипт её не трогает.'
-        Write-CpaWarn 'Режим Cowork работает только в версии MSIX. Чтобы перейти на неё, удалите Claude в «Параметры → Приложения» и запустите скрипт снова.'
-        return
+        if (-not (Confirm-CpaLegacyReplace)) {
+            Write-CpaWarn 'Установлена старая версия Claude Desktop (установщик .exe). Ей не хватает рабочего пространства (просмотр файлов, Cowork) и новых настроек.'
+            Write-CpaWarn 'Чтобы перейти на новую версию, запустите скрипт ещё раз и согласитесь на замену (или добавьте -Yes).'
+            return
+        }
+        Write-CpaLog ("Найдена старая версия Claude Desktop $($app.Version) (установщик .exe). Заменю её на новую.")
+        $legacy = $app
+        $app = $null
     }
 
     $latest = Get-CpaLatestArtifact
@@ -618,6 +664,14 @@ function Install-CpaApp {
         }
         if ($app) { Write-CpaLog ("Обновляю Claude Desktop: $($app.Version) -> $($identity.Version)") }
         else { Write-CpaLog ("Устанавливаю Claude Desktop $($identity.Version)...") }
+
+        if ($legacy) {
+            Stop-CpaApp
+            if (-not (Uninstall-CpaLegacyApp $legacy)) {
+                Stop-Cpa 'Не удалось удалить старую версию Claude Desktop. Удалите её в «Параметры → Приложения» и запустите скрипт снова.'
+            }
+            Write-CpaLog 'Старая версия удалена. Ваши настройки и данные остались на диске.'
+        }
 
         Initialize-CpaAppx
         try {
@@ -1304,8 +1358,18 @@ function Write-CpaConfig {
     }
 
     if (-not $script:Opt.CodeOnly) {
-        foreach ($flag in @('artifactsEnabled', 'artifactsDesignEnabled', 'artifactsSlidesEnabled', 'artifactsDesignSystemsEnabled', 'projectCoordinatorEnabled')) {
+        foreach ($flag in @('artifactsEnabled', 'artifactsDesignEnabled', 'artifactsSlidesEnabled')) {
             Set-CpaProp $profileData $flag $true
+        }
+        # Newer keys: an older app does not know them and warns "not a recognized
+        # configuration key", so they are written only for an app that has them.
+        $newerKeys = [ordered]@{ artifactsDesignSystemsEnabled = '19.9903.1'; projectCoordinatorEnabled = '18.57950.1' }
+        foreach ($newKey in $newerKeys.Keys) {
+            if (Test-CpaAppHasVersion $newerKeys[$newKey]) {
+                Set-CpaProp $profileData $newKey $true
+            } elseif ($profileData.PSObject.Properties[$newKey]) {
+                $null = $profileData.PSObject.Properties.Remove($newKey)   # left by an earlier run
+            }
         }
     }
     if ($script:Opt.WithExtensions) { Set-CpaProp $profileData 'isDesktopExtensionEnabled' $true }
