@@ -384,6 +384,19 @@ ManifestType: installer
     Assert-True 'probe: a server error does not prove access in strict mode' (-not (Test-CpaModelAccess 'probe-503' -Strict))
     Assert-True 'probe: a server error stays acceptable in the lenient mode' (Test-CpaModelAccess 'probe-503')
     Assert-True 'probe: 429 means the key has access, even in strict mode' (Test-CpaModelAccess 'probe-429' -Strict)
+    $script:stubStatus = @{ 'm-401' = 401; 'm-404' = 404; 'm-503' = 503; 'm-200' = 200 }
+    Assert-True 'deny-only probe: 401 removes a model' (-not (Test-CpaModelAccess 'm-401' -DenyOnly))
+    Assert-True 'deny-only probe: 404 removes a model' (-not (Test-CpaModelAccess 'm-404' -DenyOnly))
+    Assert-True 'deny-only probe: a server error keeps a model' (Test-CpaModelAccess 'm-503' -DenyOnly)
+    Assert-True 'deny-only probe: 200 keeps a model' (Test-CpaModelAccess 'm-200' -DenyOnly)
+    # A key without Opus: the Claude model probe drops only Opus.
+    $script:stubStatus = @{ 'claude-sonnet-5-5' = 200; 'claude-opus-5-5' = 401; 'claude-haiku-5-5' = 200 }
+    Resolve-CpaClaudeModel 3>$null 6>$null
+    Assert-True 'key without Opus: only Opus is dropped' ($script:CpaClaudeOk['claude-sonnet-5-5'] -and -not $script:CpaClaudeOk['claude-opus-5-5'] -and $script:CpaClaudeOk['claude-haiku-5-5'])
+    $script:stubStatus = @{ 'claude-sonnet-5-5' = 401; 'claude-opus-5-5' = 401; 'claude-haiku-5-5' = 401 }
+    Resolve-CpaClaudeModel 3>$null 6>$null
+    Assert-True 'every Claude model refused: the list stays whole' ($script:CpaClaudeOk['claude-sonnet-5-5'] -and $script:CpaClaudeOk['claude-opus-5-5'] -and $script:CpaClaudeOk['claude-haiku-5-5'])
+    $script:CpaClaudeOk = @{ 'claude-sonnet-5-5' = $true; 'claude-opus-5-5' = $true; 'claude-haiku-5-5' = $true }
     Assert-Equal 'main model label' $added[0]['labelOverride'] 'GPT 6.2 Astra'
     Assert-Equal 'main model behavesAs' $added[0]['behavesAs'] 'claude-opus-5-5'
     Assert-Equal 'main model tier follows behavesAs' $added[0]['anthropicFamilyTier'] 'opus'

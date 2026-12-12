@@ -182,6 +182,70 @@ curl() { printf '429'; }
 probe_model "claude-fable-5-2" strict || fail "a 429 answer means the key has access"
 unset -f curl
 
+# 4c2. Claude models: only a definite refusal (401/403/404) removes one.
+STUB_DENY=""
+STUB_IDS="gpt-6.2-astra"
+curl() {
+  local out="" data="" url="" prev="" a model
+  for a in "$@"; do
+    case "$prev" in -o) out="$a" ;; --data-binary) data="${a#@}" ;; esac
+    prev="$a"
+    url="$a"
+  done
+  if [[ "$url" == */v1/models ]]; then
+    printf '{"data":[{"id":"%s"}]}' "$STUB_IDS" > "$out"
+    return 0
+  fi
+  model="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["model"])' "$data")"
+  case " $STUB_DENY " in *" $model "*) printf '401' ;; *) printf '200' ;; esac
+}
+STUB_DENY="claude-opus-5-5"
+resolve_claude_models 2>/dev/null
+[[ "$SONNET_OK$OPUS_OK$HAIKU_OK" == "101" ]] || fail "a key without Opus must not list Opus (got $SONNET_OK$OPUS_OK$HAIKU_OK)"
+STUB_DENY="claude-sonnet-5-5 claude-opus-5-5 claude-haiku-5-5"
+resolve_claude_models 2>/dev/null
+[[ "$SONNET_OK$OPUS_OK$HAIKU_OK" == "111" ]] || fail "when every model is refused the list must stay as it is"
+curl() { printf '503'; }
+probe_model "claude-opus-5-5" denied || fail "a server error must not remove a model"
+curl() { printf '000'; }
+probe_model "claude-opus-5-5" denied || fail "a network failure must not remove a model"
+SONNET_OK=1 OPUS_OK=1 HAIKU_OK=1
+
+# The profile lists only the models the key can use, Sonnet first.
+CODE_ONLY=0 FABLE_OK=0 WITH_EXTENSIONS=0 KEEP_TELEMETRY=0
+OPUS_OK=0 write_config >/dev/null
+assert_profile '[m["name"] for m in p["inferenceModels"]][:2] == ["claude-sonnet-5-5", "claude-haiku-5-5"] and "claude-opus-5-5" not in [m["name"] for m in p["inferenceModels"]]'
+SONNET_OK=0 OPUS_OK=0 write_config >/dev/null
+assert_profile '[m["name"] for m in p["inferenceModels"]][0] == "claude-haiku-5-5"'
+SONNET_OK=1 OPUS_OK=1 FABLE_OK=1 write_config >/dev/null
+assert_profile '[m["name"] for m in p["inferenceModels"]][:3] == ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]'
+
+# Claude Code: default model and fallbacks only name models the key can use.
+printf '{}' > "$settings"
+OPUS_OK=0 FABLE_OK=0 write_claude_code_config >/dev/null
+assert_settings 's["model"] == "sonnet" and "fallbackModel" not in s and "claude-opus-5-5" not in s["modelSettings"]'
+printf '{}' > "$settings"
+SONNET_OK=0 OPUS_OK=0 FABLE_OK=0 write_claude_code_config >/dev/null
+assert_settings 's["model"] == "haiku"'
+printf '{}' > "$settings"
+FABLE_OK=1 write_claude_code_config >/dev/null
+OPUS_OK=0 FABLE_OK=1 write_claude_code_config >/dev/null
+assert_settings 's["fallbackModel"] == ["claude-fable-5-2"] and "claude-opus-5-5" not in s["modelSettings"]'
+SONNET_OK=1 OPUS_OK=1 FABLE_OK=1
+
+# A key that holds gpt-6.2-astra but not its alias: the installer says why.
+STUB_IDS="gpt-6.2-astra"
+curl() {
+  local out="" prev="" a
+  for a in "$@"; do case "$prev" in -o) out="$a" ;; esac; prev="$a"; done
+  printf '{"data":[{"id":"gpt-6.2-astra"}]}' > "$out"
+}
+hint="$(explain_skipped_main_models opus-astra-6-2-claude-code sonnet-sol-6-2-claude-code 2>&1)"
+grep -q 'gpt-6.2-astra' <<<"$hint" || fail "the hint must name the model the key already holds"
+grep -q 'sync-cpa-main-models' <<<"$hint" || fail "the hint must tell the administrator what to do"
+if grep -q 'gpt-6.2-sol' <<<"$hint"; then fail "the hint must not name a model the key does not hold"; fi
+unset -f curl
+
 # 4d. A home folder with a space: the status line command must stay one command.
 if command -v jq >/dev/null 2>&1; then
   spaced_home="$fake_home/dir with space"

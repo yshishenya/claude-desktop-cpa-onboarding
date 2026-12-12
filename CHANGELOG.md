@@ -5,6 +5,19 @@
 
 ## [Не выпущено]
 
+## [1.2.2] — 2026-12-12
+
+### Изменено
+
+- Установщик проверяет, какие базовые модели Claude (Sonnet, Opus, Haiku)
+  открывает ключ, и добавляет в список только их. Раньше Opus показывался и
+  тем, у кого он не выдан. Настройки Claude Code подстраиваются так же:
+  модель по умолчанию и запасные модели берутся из доступных.
+- Если моделей GPT нет, установщик объясняет почему: ключу не выданы alias.
+  Если у ключа есть сырое имя (например `gpt-6.2-astra`), скрипт пишет, что
+  Claude Desktop такие имена не принимает, и что нужно попросить администратора
+  выдать alias.
+
 ## [1.2.1] — 2026-12-11
 
 ### Добавлено
@@ -61,7 +74,8 @@
 
 - Первый выпуск: установщик Claude Desktop для macOS с подключением к CPA.
 
-[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.1...HEAD
+[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.0.0...v1.1.0

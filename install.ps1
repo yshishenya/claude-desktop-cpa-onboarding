@@ -126,6 +126,8 @@ $script:CpaKey = ''
 $script:CpaKeySource = ''
 # Set to $true by Resolve-CpaFable when the key can use claude-fable-5-2.
 $script:CpaFableOk = $false
+# Claude models the key can use (true until a probe shows a definite refusal).
+$script:CpaClaudeOk = @{ 'claude-sonnet-5-5' = $true; 'claude-opus-5-5' = $true; 'claude-haiku-5-5' = $true }
 
 # --- output ------------------------------------------------------------------
 
@@ -1032,7 +1034,7 @@ function Remove-CpaLegacyModel {
 
 # One cheap request to see whether the current CPA key can use an alias.
 function Test-CpaModelAccess {
-    param([string]$Model, [switch]$Strict)
+    param([string]$Model, [switch]$Strict, [switch]$DenyOnly)
     $headers = @{ 'x-api-key' = $script:CpaKey; 'anthropic-version' = '2023-06-01' }
     $body = ConvertTo-Json -Compress -InputObject ([ordered]@{
             model      = $Model
@@ -1040,6 +1042,9 @@ function Test-CpaModelAccess {
             messages   = @(, [ordered]@{ role = 'user'; content = 'ping' })
         })
     $r = Invoke-CpaHttp -Method 'POST' -Url ($script:Opt.BaseUrl + '/v1/messages') -Headers $headers -Body $body -TimeoutSec 45
+    # -DenyOnly: only a definite refusal (401/403/404) says no, so a network blip or a
+    # server error never removes a model.
+    if ($DenyOnly) { return (-not (@(401, 403, 404) -contains $r.Status)) }
     if ($r.Status -eq 200) {
         try { return ((($r.Body | ConvertFrom-Json).type) -eq 'message') } catch { return $false }
     }
@@ -1047,6 +1052,23 @@ function Test-CpaModelAccess {
     # A server error does not prove access; only the lenient mode accepts it.
     if (-not $Strict -and $r.Status -ge 500 -and $r.Status -lt 600) { return $true }
     return $false
+}
+
+# Keeps only the Claude models the key can use, so the picker never offers one
+# that fails with an error. If every probe is refused, the key itself is the
+# problem: keep the full list and let the normal key checks report it.
+function Resolve-CpaClaudeModel {
+    $names = @($script:CpaConst.ModelSonnet, $script:CpaConst.ModelOpus, $script:CpaConst.ModelHaiku)
+    $script:CpaClaudeOk = @{}
+    foreach ($n in $names) { $script:CpaClaudeOk[$n] = [bool](Test-CpaModelAccess $n -DenyOnly) }
+    if (-not ($names | Where-Object { $script:CpaClaudeOk[$_] })) {
+        Write-CpaWarn 'Ключ не открыл ни одну базовую модель Claude; список моделей не меняю.'
+        foreach ($n in $names) { $script:CpaClaudeOk[$n] = $true }
+        return
+    }
+    foreach ($n in $names) {
+        if (-not $script:CpaClaudeOk[$n]) { Write-CpaWarn ('Модель ' + $n + ' этому ключу недоступна - в список не добавляю.') }
+    }
 }
 
 # Checks whether the key can use claude-fable-5-2; the profile and the Claude
@@ -1060,6 +1082,38 @@ function Resolve-CpaFable {
     } else {
         Write-CpaWarn ('Модель ' + $fable.name + ' этому ключу недоступна - в список не добавляю.')
     }
+}
+
+# The model behind a main-model alias (what the key may hold under its own name).
+function Get-CpaMainModelSource {
+    param([string]$Alias)
+    switch ($Alias) {
+        'opus-astra-6-2-claude-code'   { return 'gpt-6.2-astra' }
+        'sonnet-sol-6-2-claude-code'   { return 'gpt-6.2-sol' }
+        'sonnet-terra-6-1-claude-code' { return 'gpt-6.1-terra' }
+        'haiku-luna-6-claude-code'     { return 'gpt-6-luna' }
+        default                        { return '' }
+    }
+}
+
+# Explains why GPT models are missing: Claude Desktop drops names with "gpt" in
+# them, so the key needs the alias, not the plain model name.
+function Write-CpaSkippedMainModelHelp {
+    param([string[]]$Alias)
+    $ids = @()
+    $r = Invoke-CpaHttp -Url ($script:Opt.BaseUrl + '/v1/models') -Headers @{ 'x-api-key' = $script:CpaKey } -TimeoutSec 30
+    if ($r.Status -eq 200) {
+        try { $ids = @((($r.Body | ConvertFrom-Json).data) | ForEach-Object { $_.id }) } catch { $ids = @() }
+    }
+    Write-CpaWarn 'GPT-модели не добавлены: у ключа нет доступа к alias основных моделей.'
+    foreach ($a in $Alias) {
+        $src = Get-CpaMainModelSource $a
+        if ($src -and ($ids -contains $src)) {
+            Write-CpaWarn ('  ' + $a + ': у ключа есть ' + $src + ', но Claude Desktop такие имена не принимает.')
+        }
+    }
+    Write-CpaWarn 'Попросите администратора CPA выдать ключу alias (scripts/sync-cpa-main-models.py)'
+    Write-CpaWarn 'и запустите установку ещё раз. Claude-модели при этом уже работают.'
 }
 
 # Adds only the main models that the configured CPA key can actually use.
@@ -1077,10 +1131,14 @@ function Add-CpaMainModel {
     }
     if ($good.Count -eq 0) {
         Write-CpaWarn 'Основные модели CPA недоступны этому ключу; добавляю только Claude.'
+        Write-CpaSkippedMainModelHelp ([string[]]$skipped)
         Write-CpaWarn 'Если нужны только Claude-модели, используйте -ClaudeOnly.'
         return
     }
-    if ($skipped.Count -gt 0) { Write-CpaWarn ('Пропущены модели без доступа: ' + ($skipped -join ' ')) }
+    if ($skipped.Count -gt 0) {
+        Write-CpaWarn ('Пропущены модели без доступа: ' + ($skipped -join ' '))
+        Write-CpaSkippedMainModelHelp ([string[]]$skipped)
+    }
     Update-CpaModelFile -Mode add -Spec ([string[]]$good)
 }
 
@@ -1154,7 +1212,8 @@ function Write-CpaConfig {
     $profileData = Read-CpaJson $profilePath
     if (-not $profileData) { $profileData = [pscustomobject]@{} }
 
-    $models = @($script:CpaConst.Models | ForEach-Object {
+    # Only the Claude models the key can use; Sonnet stays first when it is there.
+    $models = @($script:CpaConst.Models | Where-Object { $script:CpaClaudeOk[$_.name] } | ForEach-Object {
         [pscustomobject][ordered]@{ name = $_.name; supports1m = $false; labelOverride = $_.label; anthropicFamilyTier = $_.tier }
     })
     # Fable 5.2 is added only when the key can use it (checked before this runs).
@@ -1334,15 +1393,23 @@ function Write-CpaClaudeCodeConfig {
     if (-not $script:Opt.KeepTelemetry) { Set-CpaPropDefault $envObj 'DISABLE_TELEMETRY' '1' }
     Set-CpaProp $data 'env' $envObj
 
-    $fallback = @($script:CpaConst.ModelOpus)
+    # Default model and fallbacks only name models the key can use.
+    $opusOk = [bool]$script:CpaClaudeOk[$script:CpaConst.ModelOpus]
+    $fallback = @()
+    if ($opusOk) { $fallback += $script:CpaConst.ModelOpus }
     if ($script:CpaFableOk) { $fallback += $fable.name }
-    Set-CpaPropDefault $data 'model' 'sonnet'
-    Set-CpaPropDefault $data 'fallbackModel' $fallback
+    $defaultAlias = 'haiku'
+    if ($script:CpaClaudeOk[$script:CpaConst.ModelSonnet]) { $defaultAlias = 'sonnet' } elseif ($opusOk) { $defaultAlias = 'opus' }
+    Set-CpaPropDefault $data 'model' $defaultAlias
+    if ($fallback.Count -gt 0) { Set-CpaPropDefault $data 'fallbackModel' $fallback }
     # Without Fable access a fallback to it would fail: drop it from the list.
-    if (-not $script:CpaFableOk) {
+    $lost = @()
+    if (-not $opusOk) { $lost += $script:CpaConst.ModelOpus }
+    if (-not $script:CpaFableOk) { $lost += $fable.name }
+    if ($lost.Count -gt 0) {
         $fbProp = $data.PSObject.Properties['fallbackModel']
-        if ($fbProp -and ($fbProp.Value -is [array]) -and ($fbProp.Value -contains $fable.name)) {
-            $kept = @($fbProp.Value | Where-Object { $_ -ne $fable.name })
+        if ($fbProp -and ($fbProp.Value -is [array]) -and (@($fbProp.Value | Where-Object { $lost -contains $_ }).Count -gt 0)) {
+            $kept = @($fbProp.Value | Where-Object { $lost -notcontains $_ })
             if ($kept.Count -gt 0) { Set-CpaProp $data 'fallbackModel' $kept } else { $null = $data.PSObject.Properties.Remove('fallbackModel') }
         }
     }
@@ -1354,7 +1421,7 @@ function Write-CpaClaudeCodeConfig {
     # set per model under modelSettings.
     $modelSettings = Get-CpaObjectProp $data 'modelSettings'
     $efforts = New-Object System.Collections.ArrayList
-    $null = $efforts.Add(@($script:CpaConst.ModelOpus, 'xhigh'))
+    if ($opusOk) { $null = $efforts.Add(@($script:CpaConst.ModelOpus, 'xhigh')) }
     $null = $efforts.Add(@($script:CpaConst.ModelSonnet, 'high'))
     if ($script:CpaFableOk) { $null = $efforts.Add(@($fable.name, 'xhigh')) }
     foreach ($pair in $efforts) {
@@ -1369,12 +1436,21 @@ function Write-CpaClaudeCodeConfig {
             $null = $modelSettings.PSObject.Properties.Remove($fable.name)
         }
     }
+    if (-not $opusOk) {
+        $opusEntry = $modelSettings.PSObject.Properties[$script:CpaConst.ModelOpus]
+        if ($opusEntry -and @($opusEntry.Value.PSObject.Properties).Count -eq 1 -and $opusEntry.Value.effortLevel -eq 'xhigh') {
+            $null = $modelSettings.PSObject.Properties.Remove($script:CpaConst.ModelOpus)
+        }
+    }
     Set-CpaProp $data 'modelSettings' $modelSettings
 
     Write-CpaJsonFile $path $data
 
-    $fallbackText = [string]$data.fallbackModel
-    if ($data.fallbackModel -is [array]) { $fallbackText = ($data.fallbackModel -join ', ') }
+    $fbProp = $data.PSObject.Properties['fallbackModel']
+    $fallbackText = '—'
+    if ($null -ne $fbProp -and $null -ne $fbProp.Value) {
+        if ($fbProp.Value -is [array]) { $fallbackText = ($fbProp.Value -join ', ') } else { $fallbackText = [string]$fbProp.Value }
+    }
     Write-CpaLog ('claude_code_settings: ' + $path)
     Write-CpaLog ('model: ' + [string]$data.model + ' | fallback: ' + $fallbackText)
     foreach ($note in $notes) { Write-CpaLog ('заметка: ' + $note) }
@@ -1557,6 +1633,7 @@ function Invoke-CpaMain {
 
         $null = Resolve-CpaKey
         Remove-CpaLegacyModel
+        Resolve-CpaClaudeModel
         Resolve-CpaFable
         if ($script:Opt.MainModels) { Add-CpaMainModel }
         Stop-CpaApp
