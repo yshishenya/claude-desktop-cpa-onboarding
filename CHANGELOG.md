@@ -5,6 +5,8 @@
 
 ## [Не выпущено]
 
+## [1.3.0] — 2026-12-13
+
 ### Добавлено
 
 - **Автообновление списка моделей** (macOS и Windows, включено по умолчанию).
@@ -151,7 +153,8 @@
 
 - Первый выпуск: установщик Claude Desktop для macOS с подключением к CPA.
 
-[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.5...HEAD
+[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.5...v1.3.0
 [1.2.5]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.2...v1.2.3
