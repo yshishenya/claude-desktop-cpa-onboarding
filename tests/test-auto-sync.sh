@@ -48,7 +48,13 @@ open(port_file, "w").write(str(srv.server_port))
 srv.serve_forever()
 PY
 server_pid=$!
-for _ in $(seq 1 50); do [[ -s "$port_file" ]] && break; sleep 0.1; done
+# A loaded CI runner can take several seconds to start Python: wait up to 30 s,
+# but stop at once if the server has already died.
+for _ in $(seq 1 300); do
+  [[ -s "$port_file" ]] && break
+  kill -0 "$server_pid" 2>/dev/null || fail "the fake CPA exited before it started"
+  sleep 0.1
+done
 [[ -s "$port_file" ]] || fail "the fake CPA did not start"
 BASE_URL="http://127.0.0.1:$(cat "$port_file")"
 KEY="cpa-test-key-0123456789"
