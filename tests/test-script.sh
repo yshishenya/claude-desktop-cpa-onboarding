@@ -29,7 +29,7 @@ import pathlib, sys
 path = pathlib.Path(sys.argv[1])
 compile(path.read_text(encoding="utf-8"), str(path), "exec")
 PY
-for alias in opus-astra-6-2-claude-code sonnet-sol-6-2-claude-code sonnet-terra-6-1-claude-code haiku-luna-6-claude-code; do
+for alias in opus-astra-6-3-claude-code opus-astra-6-2-claude-code sonnet-sol-6-2-claude-code sonnet-terra-6-1-claude-code haiku-luna-6-claude-code; do
   grep -q -- "$alias" "$installer" || fail "install.sh does not mention $alias"
   grep -q -- "$alias" "$repo_dir/scripts/sync-cpa-main-models.py" || fail "sync script does not mention $alias"
 done
@@ -163,6 +163,7 @@ expect "rejected stored key falls back to a prompt" "$out" "new-key|interactive"
 
 bash "$repo_dir/tests/test-models.sh" || fail "tests/test-models.sh failed"
 bash "$repo_dir/tests/test-config.sh" || fail "tests/test-config.sh failed"
+bash "$repo_dir/tests/test-auto-sync.sh" || fail "tests/test-auto-sync.sh failed"
 
 # --- key input: paste artifacts are cleaned, rejections are explained ---------
 [[ "$(clean_key $'\033[200~  sk-abc-123 \t\033[201~\r')" == "sk-abc-123" ]] \

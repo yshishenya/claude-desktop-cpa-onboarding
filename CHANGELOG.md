@@ -5,6 +5,30 @@
 
 ## [Не выпущено]
 
+## [1.3.0] — 2026-12-13
+
+### Добавлено
+
+- **Автообновление списка моделей** (macOS и Windows, включено по умолчанию).
+  Claude Desktop показывает только модели из своего списка, поэтому новый alias
+  не появлялся без повторной установки. Теперь установщик ставит фоновую задачу
+  (LaunchAgent на macOS, задача Планировщика на Windows): раз в час и при входе
+  она сверяет `/v1/models` с профилем, добавляет новые alias вида
+  `opus|sonnet|haiku-<имя>-claude-code` и убирает исчезнувшие. Меняются только
+  `inferenceModels` и `models.json`; пока Claude запущен, список не трогается;
+  если CPA не ответил или ключ не принят, ничего не удаляется. Ключ уходит только
+  на адрес из профиля. Параметры: `--no-auto-sync` / `-NoAutoSync` (выключить и
+  убрать задачу), `--sync-models` / `-SyncModels` (одна сверка вручную),
+  `--check` / `-Check` показывает состояние. Копия установщика для задачи берётся
+  из запущенного файла или скачивается из последнего выпуска и проверяется по
+  `SHA256SUMS`, поэтому режим заработает для `curl | bash` и `irm | iex` только
+  после выпуска версии с этим изменением.
+- Модель **GPT 6.3 Astra** (alias `opus-astra-6-3-claude-code`, в CPA
+  `gpt-6.3-astra`) в списке основных моделей установщиков и в скрипте выдачи
+  alias `scripts/sync-cpa-main-models.py`. Установщик добавляет её, только если
+  ключу выдан этот alias. GPT 6.2 Astra остаётся. Чтобы модель появилась у
+  пользователя, администратор один раз запускает скрипт выдачи alias.
+
 ## [1.2.5] — 2026-12-12
 
 ### Добавлено
@@ -129,7 +153,8 @@
 
 - Первый выпуск: установщик Claude Desktop для macOS с подключением к CPA.
 
-[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.5...HEAD
+[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.5...v1.3.0
 [1.2.5]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.2...v1.2.3

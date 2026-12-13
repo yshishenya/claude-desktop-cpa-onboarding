@@ -47,6 +47,8 @@ param(
     [switch]$ClaudeOnly,
     [switch]$ListModels,
     [switch]$VerifyDownload,
+    [switch]$SyncModels,
+    [switch]$NoAutoSync,
     [switch]$Help,
     [string[]]$AddModel = @(),
     [string[]]$RemoveModel = @(),
@@ -88,6 +90,7 @@ $script:CpaConst = @{
     # Main non-Claude models. Keep in sync with MAIN_MODEL_SPECS in install.sh
     # and scripts/sync-cpa-main-models.py (a test checks install.sh).
     MainModels    = @(
+        @{ name = 'opus-astra-6-3-claude-code';    label = 'GPT 6.3 Astra'; behavesAs = 'claude-opus-5-5' },
         @{ name = 'opus-astra-6-2-claude-code';    label = 'GPT 6.2 Astra'; behavesAs = 'claude-opus-5-5' },
         @{ name = 'sonnet-sol-6-2-claude-code';    label = 'GPT 6.2 Sol';   behavesAs = 'claude-sonnet-5' },
         @{ name = 'sonnet-terra-6-1-claude-code';  label = 'GPT 6.1 Terra'; behavesAs = 'claude-sonnet-5' },
@@ -119,11 +122,17 @@ $script:Opt = @{
     AddModel       = @($AddModel | Where-Object { $_ })
     RemoveModel    = @($RemoveModel | Where-Object { $_ })
     VerifyDownload = [bool]$VerifyDownload
+    SyncModels     = [bool]$SyncModels
+    AutoSync       = (-not [bool]$NoAutoSync)   # on by default
     Help           = [bool]$Help
     Key            = [string]$Key
     BaseUrl        = [string]$BaseUrl
 }
 
+$script:CpaSyncConst = @{
+    TaskName    = 'claude-cpa-model-sync'
+    ReleaseBase = 'https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download'
+}
 $script:CpaKey = ''
 $script:CpaKeySource = ''
 # Set to $true by Resolve-CpaFable when the key can use claude-fable-5-2.
@@ -197,6 +206,10 @@ claude-desktop-cpa — установка/обновление Claude Desktop н
   -Key KEY         CPA API-ключ. Ключ, набранный в команде, остаётся
                    в истории PowerShell; безопаснее ввести его по запросу.
   -BaseUrl URL     Адрес CPA (по умолчанию https://cpa.2brain.pro).
+  -NoAutoSync      Не включать (и выключить уже включённое) автообновление
+                   списка моделей. См. «Автообновление списка моделей».
+  -SyncModels      Один раз сверить список моделей с CPA и выйти (так
+                   запускается задача планировщика; Claude должен быть закрыт).
   -VerifyDownload  Только скачать и проверить установщик (для проверок CI).
   -Help            Эта справка.
 
@@ -222,11 +235,26 @@ claude-desktop-cpa — установка/обновление Claude Desktop н
     семейства (sonnet, haiku) в имени, опубликованный в CPA; третий элемент
     задаёт Claude-модель, чьи лимиты и уровни effort использовать:
     ID=Подпись=claude-sonnet-5;
-  - по умолчанию добавляются основные модели CPA (GPT 6.2 Astra, GPT 6.2 Sol,
-    GPT 6.1 Terra, GPT-6 Luna; alias вида opus-astra-6-2-claude-code), но только те, к которым
+  - по умолчанию добавляются основные модели CPA (GPT 6.3 Astra, GPT 6.2 Astra,
+    GPT 6.2 Sol, GPT 6.1 Terra, GPT-6 Luna; alias вида opus-astra-6-3-claude-code), но только те, к которым
     есть доступ у ключа; alias для них администратор создаёт один раз на
     сервере скриптом scripts/sync-cpa-main-models.py;
   - после изменения списка Claude нужно перезапустить.
+
+Автообновление списка моделей (включено по умолчанию, выключить: -NoAutoSync):
+  - Claude Desktop показывает только модели из своего списка, поэтому новый
+    alias сам не появится. Задача планировщика «claude-cpa-model-sync» раз в
+    час и при входе сверяет список с CPA: добавляет новые alias вида
+    opus|sonnet|haiku-<имя>-claude-code и убирает исчезнувшие. Остальное в
+    профиле не трогается;
+  - работает только пока Claude закрыт; если CPA не отвечает или не принял
+    ключ, список остаётся как был;
+  - ключ берётся из профиля, а если приложение его зашифровало, из
+    %USERPROFILE%\.claude\settings.json или .codex\config.toml для того же
+    адреса CPA; он отправляется только на адрес из профиля;
+  - копия установщика лежит в %LOCALAPPDATA%\claude-desktop-cpa\sync, журнал:
+    %LOCALAPPDATA%\claude-desktop-cpa\sync.log; без -ClaudeOnly задача сама
+    добавляет и GPT-модели, с -ClaudeOnly только убирает исчезнувшие.
 
 Что настраивается:
   %LOCALAPPDATA%\Claude-3p\configLibrary\<uuid>.json
@@ -1217,6 +1245,7 @@ function Resolve-CpaFable {
 function Get-CpaMainModelSource {
     param([string]$Alias)
     switch ($Alias) {
+        'opus-astra-6-3-claude-code'   { return 'gpt-6.3-astra' }
         'opus-astra-6-2-claude-code'   { return 'gpt-6.2-astra' }
         'sonnet-sol-6-2-claude-code'   { return 'gpt-6.2-sol' }
         'sonnet-terra-6-1-claude-code' { return 'gpt-6.1-terra' }
@@ -1633,6 +1662,287 @@ function Get-CpaConfigState {
     return $state
 }
 
+# --- model list auto-sync -------------------------------------------------------
+
+# Claude Desktop shows only the models in inferenceModels once that list exists,
+# so a model added to CPA later never appears on its own. The sync compares the
+# list with /v1/models and adds or removes only aliases that follow the naming
+# convention (opus|sonnet|haiku-<name>-claude-code). Everything else in the
+# profile stays as it is.
+function Get-CpaSyncDir { return (Join-Path $env:LOCALAPPDATA 'claude-desktop-cpa\sync') }
+function Get-CpaSyncRunner { return (Join-Path (Get-CpaSyncDir) 'install.ps1') }
+function Get-CpaSyncLog { return (Join-Path $env:LOCALAPPDATA 'claude-desktop-cpa\sync.log') }
+
+# A scheduled run has no window, so what changed is also written to a log file.
+function Write-CpaSyncLog {
+    param([string]$Message)
+    $path = Get-CpaSyncLog
+    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force
+    if ((Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path).Length -gt 100000)) {
+        Remove-Item -LiteralPath $path -Force
+    }
+    Add-Content -LiteralPath $path -Encoding UTF8 -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm') + ' ' + $Message)
+}
+
+# The applied gateway profile, or $null when Claude Desktop is not set up for CPA.
+function Get-CpaSyncProfile {
+    $support = Get-CpaSupportDir
+    $meta = Read-CpaJson (Join-Path $support 'configLibrary\_meta.json')
+    if (-not $meta -or -not $meta.appliedId) { return $null }
+    $path = Join-Path $support ('configLibrary\' + $meta.appliedId + '.json')
+    $data = Read-CpaJson $path
+    if (-not $data -or [string]$data.inferenceProvider -ne 'gateway') { return $null }
+    $base = ([string]$data.inferenceGatewayBaseUrl).TrimEnd('/')
+    if ($base -notmatch '^https?://') { return $null }
+    return @{ Path = $path; Base = $base; Support = $support }
+}
+
+# "opus-astra-6-3-claude-code" -> "opus-astra-6-3-claude-code=Astra 6.3=claude-opus-5-5"
+function Get-CpaDerivedModelSpec {
+    param([string]$Name)
+    $behaves = @{ opus = 'claude-opus-5-5'; sonnet = 'claude-sonnet-5'; haiku = 'claude-haiku-5-5' }
+    $tier = $Name.Split('-')[0]
+    $suffix = '-claude-code'
+    $middle = $Name.Substring($tier.Length + 1, $Name.Length - $tier.Length - 1 - $suffix.Length).Split('-')
+    $words = @()
+    $nums = @()
+    foreach ($part in $middle) {
+        if ($part -match '^\d+$') { $nums += $part }
+        else { $words += ($part.Substring(0, 1).ToUpperInvariant() + $part.Substring(1)) }
+    }
+    $pieces = @($words)
+    if ($nums.Count -gt 0) { $pieces += ($nums -join '.') }
+    $label = $pieces -join ' '
+    if (-not $label) { $label = $Name }
+    return ('{0}={1}={2}' -f $Name, $label, $behaves[$tier])
+}
+
+# Compares /v1/models with models.json. PlanCode: 0 = plan made (it may be
+# empty), 3 = the key was refused, CPA is unreachable or the answer has no models
+# (nothing is ever removed then). The key goes only to the profile's address.
+function Get-CpaSyncPlan {
+    param($Context, [string]$ApiKey)
+    $result = @{ PlanCode = 0; PlanAdd = @(); PlanRemove = @() }
+    $answer = Invoke-CpaHttp -Url ($Context.Base + '/v1/models') -Headers @{ 'x-api-key' = $ApiKey } -TimeoutSec 25
+    if ($answer.Status -ne 200) { $result.PlanCode = 3; return $result }
+    $ids = [System.Collections.Generic.SortedSet[string]]::new([System.StringComparer]::Ordinal)
+    try {
+        $parsed = $answer.Body | ConvertFrom-Json
+        foreach ($item in @($parsed.data)) {
+            if ($item -and $item.id -is [string] -and $item.id) { $null = $ids.Add($item.id) }
+        }
+    } catch { $result.PlanCode = 3; return $result }
+    if ($ids.Count -eq 0) { $result.PlanCode = 3; return $result }
+
+    $known = @{}
+    foreach ($main in $script:CpaConst.MainModels) {
+        $known[$main.name] = ('{0}={1}={2}' -f $main.name, $main.label, $main.behavesAs)
+    }
+    $have = [System.Collections.Generic.SortedSet[string]]::new([System.StringComparer]::Ordinal)
+    foreach ($entry in @(Read-CpaModelFile)) { $null = $have.Add([string]$entry['name']) }
+    $convention = '^(opus|sonnet|haiku)-[a-z0-9]+(-[a-z0-9]+)*-claude-code$'
+    $add = New-Object System.Collections.ArrayList
+    if ($script:Opt.MainModels) {
+        foreach ($id in $ids) {
+            if (($id -cmatch $convention) -and -not $have.Contains($id)) {
+                if ($known.ContainsKey($id)) { $null = $add.Add($known[$id]) }
+                else { $null = $add.Add((Get-CpaDerivedModelSpec $id)) }
+            }
+        }
+    }
+    $remove = New-Object System.Collections.ArrayList
+    foreach ($name in $have) {
+        if (($name -cmatch $convention) -and -not $ids.Contains($name)) { $null = $remove.Add($name) }
+    }
+    $result.PlanAdd = $add.ToArray()
+    $result.PlanRemove = $remove.ToArray()
+    return $result
+}
+
+# Rebuilds inferenceModels only: the models already there stay, those in
+# Touched are dropped, then the extras from models.json are appended the same
+# way Write-CpaConfig does it. Every other profile key is kept as it is.
+function Set-CpaSyncProfileModelList {
+    param($Context, [string[]]$Touched)
+    $data = Read-CpaJson $Context.Path
+    if (-not $data) { Stop-Cpa 'Профиль Claude Desktop не читается.' }
+    $models = New-Object System.Collections.ArrayList
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    foreach ($model in @($data.inferenceModels)) {
+        if ($null -eq $model) { continue }
+        $nameProp = $model.PSObject.Properties['name']
+        $name = ''
+        if ($nameProp -and $nameProp.Value -is [string]) { $name = $nameProp.Value }
+        if ($name -and ($Touched -ccontains $name)) { continue }
+        $null = $models.Add($model)
+        if ($name) { $null = $seen.Add($name) }
+    }
+    foreach ($entry in @(Read-CpaModelFile)) {
+        $name = [string]$entry['name']
+        if (-not $seen.Add($name)) { continue }
+        $item = [ordered]@{}
+        foreach ($key in $script:CpaConst.ModelKeys) {
+            if ($entry.Contains($key)) { $item[$key] = $entry[$key] }
+        }
+        $item['name'] = $name
+        if (-not $item.Contains('supports1m')) { $item['supports1m'] = $false }
+        if ($script:CpaConst.ModelTiers -cnotcontains [string]$item['anthropicFamilyTier']) {
+            $item['anthropicFamilyTier'] = Get-CpaModelTier $name
+        }
+        $null = $models.Add([pscustomobject]$item)
+    }
+    $backups = Join-Path $Context.Support '.cpa-backups'
+    $null = New-Item -ItemType Directory -Path $backups -Force
+    Copy-Item -LiteralPath $Context.Path -Destination (Join-Path $backups ('sync-' + (Split-Path -Leaf $Context.Path))) -Force
+    Set-CpaProp $data 'inferenceModels' ([object[]]$models.ToArray())
+    Write-CpaJsonFile $Context.Path $data
+}
+
+# The scheduled run and -SyncModels. Quiet unless the list changed or a person
+# started it. Never removes anything when CPA does not answer properly.
+function Invoke-CpaModelSync {
+    $say = Test-CpaInteractive
+    if (-not (Get-CpaInstalledApp)) { return 0 }
+    if ((Get-CpaAppProcess).Count -gt 0) {
+        if ($say) { Write-CpaLog 'Claude запущен: список моделей не меняю, попробую позже.' }
+        return 0
+    }
+    $context = Get-CpaSyncProfile
+    if (-not $context) {
+        if ($say) { Write-CpaLog 'Claude Desktop ещё не настроен на CPA: запустите установку.' }
+        return 0
+    }
+    $hostName = Get-CpaUrlHost $context.Base
+    # The key in the profile is encrypted by the app after its first start, so
+    # the keys of Claude Code and Codex for the same address are tried too.
+    $candidates = New-Object System.Collections.ArrayList
+    foreach ($found in @((Get-CpaKeyFromProfile $hostName), (Get-CpaKeyFromClaudeSetting $hostName), (Get-CpaKeyFromCodex $hostName))) {
+        if ($found -and -not $candidates.Contains($found)) { $null = $candidates.Add($found) }
+    }
+    if ($candidates.Count -eq 0) {
+        if ($say) { Write-CpaWarn 'Не нашёл ключ CPA, который можно использовать (профиль зашифрован, в Claude Code и Codex его нет): список моделей не менял.' }
+        return 0
+    }
+    $plan = $null
+    foreach ($candidate in $candidates) {
+        $plan = Get-CpaSyncPlan -Context $context -ApiKey $candidate
+        if ($plan.PlanCode -ne 3) { break }
+    }
+    if ($plan.PlanCode -ne 0) {
+        if ($say) { Write-CpaWarn 'CPA недоступен или ключ не принят: список моделей не менял.' }
+        return 0
+    }
+    if ($plan.PlanAdd.Count -eq 0 -and $plan.PlanRemove.Count -eq 0) {
+        if ($say) { Write-CpaLog 'Список моделей уже актуален.' }
+        return 0
+    }
+    $removed = @($plan.PlanRemove)
+    $added = New-Object System.Collections.ArrayList
+    if ($removed.Count -gt 0) { Update-CpaModelFile -Mode remove -Spec ([string[]]$removed) 6>$null }
+    foreach ($spec in $plan.PlanAdd) {
+        $name = $spec.Split('=')[0]
+        try {
+            Update-CpaModelFile -Mode add -Spec @($spec) 6>$null
+            $null = $added.Add($name)
+        } catch {
+            if ($say) { Write-CpaWarn ('Не добавил ' + $name + ': Claude Desktop не принимает такое имя.') }
+        }
+    }
+    if ($removed.Count -eq 0 -and $added.Count -eq 0) { return 0 }
+    Set-CpaSyncProfileModelList -Context $context -Touched ([string[]](@($removed) + @($added)))
+    $message = 'Список моделей обновлён. Добавлено: ' + ($added -join ', ') + '; убрано: ' + ($removed -join ', ') + '. Перезапустите Claude, чтобы увидеть.'
+    Write-CpaSyncLog $message
+    if ($say) { Write-CpaLog $message }
+    return 0
+}
+
+# --- auto-sync (Task Scheduler) ---------------------------------------------------
+
+function Test-CpaAutoSyncOn {
+    try {
+        $task = Get-ScheduledTask -TaskName $script:CpaSyncConst.TaskName -ErrorAction SilentlyContinue
+        return [bool]($task -and (Test-Path -LiteralPath (Get-CpaSyncRunner)))
+    } catch { return $false }
+}
+
+# Puts the runner (a copy of this installer) in place. A file run directly is
+# copied; `irm | iex` has no file, so the release copy is downloaded and checked
+# against SHA256SUMS of the same release.
+function Install-CpaSyncRunner {
+    param([string]$SourcePath = $PSCommandPath)
+    $marker = 'function Invoke-CpaModelSync'
+    $dir = Get-CpaSyncDir
+    $null = New-Item -ItemType Directory -Path $dir -Force
+    $target = Get-CpaSyncRunner
+    $tmp = $target + '.new'
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    $text = $null
+    if ($SourcePath -and (Test-Path -LiteralPath $SourcePath -PathType Leaf)) {
+        $own = Get-Content -Raw -Encoding UTF8 -LiteralPath $SourcePath
+        if ($own -and $own.Contains($marker)) { $text = $own }
+    }
+    if (-not $text) {
+        $sums = $target + '.sums'
+        try {
+            Invoke-WebRequest -UseBasicParsing -Uri ($script:CpaSyncConst.ReleaseBase + '/install.ps1') -OutFile $tmp
+            Invoke-WebRequest -UseBasicParsing -Uri ($script:CpaSyncConst.ReleaseBase + '/SHA256SUMS') -OutFile $sums
+            $want = ''
+            foreach ($line in @(Get-Content -LiteralPath $sums)) {
+                if ($line -match '^([0-9a-fA-F]{64})\s+\*?install\.ps1\s*$') { $want = $Matches[1].ToLowerInvariant(); break }
+            }
+            $got = (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash.ToLowerInvariant()
+            if (-not $want -or $want -ne $got) { throw 'Контрольная сумма install.ps1 из выпуска не совпала.' }
+            $text = Get-Content -Raw -Encoding UTF8 -LiteralPath $tmp
+        } finally {
+            Remove-Item -LiteralPath $sums -Force -ErrorAction SilentlyContinue
+        }
+        if (-not $text -or -not $text.Contains($marker)) { throw 'В последнем выпуске ещё нет режима -SyncModels.' }
+    }
+    $tokens = $null
+    $errors = $null
+    $null = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$tokens, [ref]$errors)
+    if ($errors.Count -gt 0) { throw 'Копия установщика не прошла проверку синтаксиса.' }
+    [System.IO.File]::WriteAllText($tmp, $text, $utf8)
+    Move-Item -LiteralPath $tmp -Destination $target -Force
+}
+
+function Register-CpaSyncTask {
+    $runner = (Get-CpaSyncRunner).Replace("'", "''")
+    $inner = "& ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 -LiteralPath '" + $runner + "'))) -SyncModels"
+    # -ClaudeOnly is remembered: the sync then never adds the GPT models.
+    if (-not $script:Opt.MainModels) { $inner += ' -ClaudeOnly' }
+    $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command "' + $inner + '"')
+    $atLogon = New-ScheduledTaskTrigger -AtLogOn -User $user
+    $hourly = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Days 3650)
+    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+    $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+    $null = Register-ScheduledTask -TaskName $script:CpaSyncConst.TaskName -Action $action -Trigger @($atLogon, $hourly) -Settings $settings -Principal $principal -Description 'Обновляет список моделей Claude Desktop из CPA' -Force
+}
+
+function Remove-CpaAutoSync {
+    Unregister-ScheduledTask -TaskName $script:CpaSyncConst.TaskName -Confirm:$false -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Get-CpaSyncDir) -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# Never fails the installer: a problem here only means no auto-update.
+function Enable-CpaAutoSync {
+    try {
+        if (-not $script:Opt.AutoSync) {
+            if ((Test-CpaAutoSyncOn) -or (Test-Path -LiteralPath (Get-CpaSyncDir))) {
+                Remove-CpaAutoSync
+                Write-CpaLog 'Автообновление списка моделей выключено.'
+            }
+            return
+        }
+        Install-CpaSyncRunner
+        Register-CpaSyncTask
+        Write-CpaLog 'Автообновление списка моделей включено (раз в час и при входе; выключить: -NoAutoSync).'
+    } catch {
+        Write-CpaWarn ('Автообновление списка моделей не включено: ' + $_.Exception.Message + ' Новые модели появятся при следующем запуске установки.')
+    }
+}
+
 # --- modes -----------------------------------------------------------------------------
 
 function Invoke-CpaCheck {
@@ -1677,6 +1987,11 @@ function Invoke-CpaCheck {
         if (-not $ccModel) { $ccModel = '(none)' }
         Write-CpaLog ('model: ' + $ccModel)
     }
+
+    Write-CpaLog ''
+    Write-CpaLog '== Автообновление списка моделей =='
+    if (Test-CpaAutoSyncOn) { Write-CpaLog ('auto_sync: on (' + $script:CpaSyncConst.TaskName + ')') }
+    else { Write-CpaLog 'auto_sync: off (включится при следующей настройке; выключить насовсем: -NoAutoSync)' }
 
     Write-CpaLog ''
     Write-CpaLog '== Key validation =='
@@ -1735,6 +2050,7 @@ function Invoke-CpaDryRun {
     Write-CpaLog ('vm_platform: ' + $vmState)
     if ($vmState -eq 'disabled') { Write-CpaLog 'Было бы предложено включить компонент «Платформа виртуальной машины» (нужна перезагрузка).' }
     Write-CpaLog 'Были бы записаны профиль CPA, _meta.json и deploymentMode=3p.'
+    Write-CpaLog ('Автообновление списка моделей: ' + $(if ($script:Opt.AutoSync) { 'было бы включено (планировщик, раз в час)' } else { 'было бы выключено' }) + '.')
     Write-CpaLog ('Claude был бы перезапущен: ' + $(if ($script:Opt.NoRestart) { 'no' } else { 'yes' }) + '.')
 }
 
@@ -1769,6 +2085,7 @@ function Invoke-CpaMain {
         if ($script:Opt.BaseUrl -notmatch '^https?://') { Stop-Cpa ('Некорректный -BaseUrl: ' + $script:Opt.BaseUrl) }
 
         if ($script:Opt.VerifyDownload) { return (Invoke-CpaVerifyDownload) }
+        if ($script:Opt.SyncModels) { return (Invoke-CpaModelSync) }
         if ($script:Opt.ListModels) { Show-CpaModelList; return 0 }
         if (-not $script:Opt.Check -and -not $script:Opt.DryRun) {
             if ($script:Opt.AddModel.Count -gt 0) { Update-CpaModelFile -Mode add -Spec $script:Opt.AddModel }
@@ -1803,6 +2120,7 @@ function Invoke-CpaMain {
         }
         if ($script:Opt.NoRestart) { Write-CpaLog 'Настройка записана. Claude не запускался (-NoRestart).' }
         else { Start-CpaApp }
+        Enable-CpaAutoSync
         Show-CpaVmPlatformHint
 
         $app = Get-CpaInstalledApp
