@@ -453,10 +453,10 @@ ManifestType: installer
     }
     $script:CpaKey = 'new-key'
     Remove-Item -LiteralPath $modelFile -Force
-    $script:stubStatus = @{ 'opus-astra-6-2-claude-code' = 200; 'sonnet-sol-6-2-claude-code' = 429; 'sonnet-terra-6-1-claude-code' = 503; 'haiku-luna-6-claude-code' = 401 }
+    $script:stubStatus = @{ 'opus-astra-6-3-claude-code' = 200; 'opus-astra-6-2-claude-code' = 200; 'sonnet-sol-6-2-claude-code' = 429; 'sonnet-terra-6-1-claude-code' = 503; 'haiku-luna-6-claude-code' = 401 }
     Add-CpaMainModel 6>$null
     $added = @(Read-CpaModelFile)
-    Assert-Equal 'only reachable main models are added (429 and 5xx count as reachable)' (($added | ForEach-Object { $_['name'] }) -join ',') 'opus-astra-6-2-claude-code,sonnet-sol-6-2-claude-code,sonnet-terra-6-1-claude-code'
+    Assert-Equal 'only reachable main models are added (429 and 5xx count as reachable)' (($added | ForEach-Object { $_['name'] }) -join ',') 'opus-astra-6-3-claude-code,opus-astra-6-2-claude-code,sonnet-sol-6-2-claude-code,sonnet-terra-6-1-claude-code'
     $script:stubStatus = @{ 'probe-503' = 503; 'probe-429' = 429 }
     Assert-True 'probe: a server error does not prove access in strict mode' (-not (Test-CpaModelAccess 'probe-503' -Strict))
     Assert-True 'probe: a server error stays acceptable in the lenient mode' (Test-CpaModelAccess 'probe-503')
@@ -480,7 +480,7 @@ ManifestType: installer
     Assert-Equal 'ping: GPT alias only' (Select-CpaPingModel -Ids @('gpt-6-luna', 'haiku-luna-6-claude-code')) 'haiku-luna-6-claude-code'
     Assert-Equal 'ping: first model otherwise' (Select-CpaPingModel -Ids @('gpt-6-luna')) 'gpt-6-luna'
     Assert-True 'ping: empty list gives nothing' ($null -eq (Select-CpaPingModel -Ids @()))
-    Assert-Equal 'main model label' $added[0]['labelOverride'] 'GPT 6.2 Astra'
+    Assert-Equal 'main model label' $added[0]['labelOverride'] 'GPT 6.3 Astra'
     Assert-Equal 'main model behavesAs' $added[0]['behavesAs'] 'claude-opus-5-5'
     Assert-Equal 'main model tier follows behavesAs' $added[0]['anthropicFamilyTier'] 'opus'
 
@@ -697,6 +697,236 @@ ManifestType: installer
     Assert-True 'key check prints the server answer' ($checkOut -match 'HTTP 200')
     Assert-True 'key check never prints the key' (-not $checkOut.Contains('abc-test-key'))
     Assert-Equal 'key check sends the key in the x-api-key header' $script:sentKey 'abc-test-key'
+
+    # --- model list auto-sync -----------------------------------------------------
+    Assert-True 'parameter -SyncModels exists' ($paramNames -contains 'SyncModels')
+    Assert-True 'parameter -NoAutoSync exists' ($paramNames -contains 'NoAutoSync')
+    $usage = (& { Show-CpaUsage } 6>&1 | Out-String)
+    Assert-True 'help describes -NoAutoSync and -SyncModels' ($usage.Contains('-NoAutoSync') -and $usage.Contains('-SyncModels'))
+    Assert-Equal 'derived label for an unknown alias' (Get-CpaDerivedModelSpec 'haiku-lumen-7-claude-code') 'haiku-lumen-7-claude-code=Lumen 7=claude-haiku-5-5'
+    Assert-Equal 'derived label with a dotted version' (Get-CpaDerivedModelSpec 'sonnet-big-model-2-5-claude-code') 'sonnet-big-model-2-5-claude-code=Big Model 2.5=claude-sonnet-5'
+
+    $syncSupport = Join-Path $env:LOCALAPPDATA 'Claude-3p'
+    Remove-Item -LiteralPath $syncSupport -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $env:USERPROFILE '.claude\settings.json') -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $env:USERPROFILE '.codex\config.toml') -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $env:LOCALAPPDATA 'claude-desktop-cpa') -Recurse -Force -ErrorAction SilentlyContinue
+    $syncModelFile = Get-CpaModelFile
+    $script:Opt.BaseUrl = 'https://cpa.2brain.pro'
+    $script:Opt.MainModels = $true
+    $script:Opt.AutoSync = $true
+    $script:CpaFableOk = $false
+    $script:CpaClaudeOk = @{ 'claude-sonnet-5-5' = $true; 'claude-opus-5-5' = $true; 'claude-haiku-5-5' = $true }
+    $script:CpaKey = 'sync-key'
+    Update-CpaModelFile -Mode add -Spec 'opus-astra-6-2-claude-code=GPT 6.2 Astra=claude-opus-5-5', 'sonnet-gone-1-claude-code=Gone One=claude-sonnet-5', 'extra-keep=Extra Keep=claude-sonnet-5' 6>$null
+    Write-CpaConfig 6>$null
+
+    function Get-CpaInstalledApp { return @{ Kind = 'msix'; Version = [version]'1.2.3'; Path = 'C:\fake'; Package = $null } }
+    function Get-CpaAppProcess { return @() }
+    $script:syncStatus = 200
+    $script:syncBody = '{"data":[{"id":"claude-sonnet-5-5"},{"id":"opus-astra-6-3-claude-code"},{"id":"opus-astra-6-2-claude-code"},{"id":"haiku-lumen-7-claude-code"},{"id":"gpt-6.3-astra"}]}'
+    $script:syncSeenKey = ''
+    $script:syncSeenUrl = ''
+    function Invoke-CpaHttp {
+        param([string]$Method = 'GET', [string]$Url, [hashtable]$Headers = @{}, [string]$Body = $null, [int]$TimeoutSec = 25)
+        $null = $Method, $Body, $TimeoutSec
+        $script:syncSeenKey = [string]$Headers['x-api-key']
+        $script:syncSeenUrl = $Url
+        return @{ Status = $script:syncStatus; Body = $script:syncBody }
+    }
+    function Get-SyncProfileNameList {
+        $ctx = Get-CpaSyncProfile
+        return ((@((Read-CpaJson $ctx.Path).inferenceModels) | ForEach-Object { $_.name }) -join ',')
+    }
+    function Get-SyncModelFileNameList { return ((@(Read-CpaModelFile) | ForEach-Object { $_['name'] }) -join ',') }
+
+    $syncCtx = Get-CpaSyncProfile
+    $profileBefore = Read-CpaJson $syncCtx.Path
+    $rc = Invoke-CpaModelSync 6>$null
+    Assert-Equal 'sync returns 0' $rc 0
+    Assert-Equal 'sync updates models.json: new aliases added, vanished alias removed, other entries kept' (Get-SyncModelFileNameList) 'opus-astra-6-2-claude-code,extra-keep,haiku-lumen-7-claude-code,opus-astra-6-3-claude-code'
+    Assert-Equal 'sync updates the profile list' (Get-SyncProfileNameList) 'claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5,opus-astra-6-2-claude-code,extra-keep,haiku-lumen-7-claude-code,opus-astra-6-3-claude-code'
+    Assert-Equal 'sync asks the address from the profile' $script:syncSeenUrl 'https://cpa.2brain.pro/v1/models'
+    Assert-Equal 'sync sends the profile key' $script:syncSeenKey 'sync-key'
+    $profileAfter = Read-CpaJson $syncCtx.Path
+    $lumen = @($profileAfter.inferenceModels) | Where-Object { $_.name -eq 'haiku-lumen-7-claude-code' } | Select-Object -First 1
+    Assert-Equal 'sync gives an unknown alias a derived label' $lumen.labelOverride 'Lumen 7'
+    Assert-Equal 'sync gives an unknown alias the tier behaviour' $lumen.behavesAs 'claude-haiku-5-5'
+    $astra = @($profileAfter.inferenceModels) | Where-Object { $_.name -eq 'opus-astra-6-3-claude-code' } | Select-Object -First 1
+    Assert-Equal 'sync uses the known label for a known alias' $astra.labelOverride 'GPT 6.3 Astra'
+    Assert-Equal 'sync keeps the key' $profileAfter.inferenceGatewayApiKey $profileBefore.inferenceGatewayApiKey
+    Assert-Equal 'sync keeps the other profile settings' ($profileAfter.desktopHome + '|' + $profileAfter.inferenceGatewayBaseUrl) ($profileBefore.desktopHome + '|' + $profileBefore.inferenceGatewayBaseUrl)
+    Assert-True 'sync saves a backup of the profile' (Test-Path -LiteralPath (Join-Path $syncSupport ('.cpa-backups\sync-' + (Split-Path -Leaf $syncCtx.Path))))
+    Assert-True 'sync writes a log line' ((Get-Content -Raw -LiteralPath (Get-CpaSyncLog)).Contains('haiku-lumen-7-claude-code'))
+
+    $hashBefore = (Get-FileHash -LiteralPath $syncCtx.Path -Algorithm SHA256).Hash
+    $logBefore = (Get-Content -LiteralPath (Get-CpaSyncLog)).Count
+    $said = (& { $null = Invoke-CpaModelSync } 6>&1 | Out-String)
+    Assert-Equal 'a second sync changes nothing' (Get-FileHash -LiteralPath $syncCtx.Path -Algorithm SHA256).Hash $hashBefore
+    Assert-Equal 'a second sync adds no log line' (Get-Content -LiteralPath (Get-CpaSyncLog)).Count $logBefore
+    $null = $said
+
+    # Claude is running: nothing changes.
+    $script:syncBody = '{"data":[{"id":"claude-sonnet-5-5"},{"id":"opus-astra-6-3-claude-code"},{"id":"opus-astra-6-2-claude-code"},{"id":"haiku-lumen-7-claude-code"},{"id":"sonnet-new-2-claude-code"}]}'
+    function Get-CpaAppProcess { return @('running') }
+    $null = Invoke-CpaModelSync 6>$null
+    Assert-True 'no change while Claude is running' (-not ((Get-SyncModelFileNameList).Contains('sonnet-new-2')))
+    function Get-CpaAppProcess { return @() }
+    $null = Invoke-CpaModelSync 6>$null
+    Assert-True 'the new alias is added once Claude is closed' ((Get-SyncModelFileNameList).Contains('sonnet-new-2-claude-code'))
+
+    # A refused key, an unreachable CPA or an empty answer never removes anything.
+    $namesBefore = Get-SyncModelFileNameList
+    $script:syncStatus = 401
+    $script:syncBody = '{"error":"no"}'
+    $null = Invoke-CpaModelSync 6>$null
+    Assert-Equal 'a refused key changes nothing' (Get-SyncModelFileNameList) $namesBefore
+    $script:syncStatus = 0
+    $script:syncBody = ''
+    $null = Invoke-CpaModelSync 6>$null
+    Assert-Equal 'an unreachable CPA changes nothing' (Get-SyncModelFileNameList) $namesBefore
+    $script:syncStatus = 200
+    $script:syncBody = '{"data":[]}'
+    $null = Invoke-CpaModelSync 6>$null
+    Assert-Equal 'an empty answer changes nothing' (Get-SyncModelFileNameList) $namesBefore
+    $script:syncBody = 'not json'
+    $null = Invoke-CpaModelSync 6>$null
+    Assert-Equal 'a broken answer changes nothing' (Get-SyncModelFileNameList) $namesBefore
+
+    # An alias with another vendor's name is refused without failing the run.
+    $script:syncBody = '{"data":[{"id":"opus-astra-6-3-claude-code"},{"id":"opus-astra-6-2-claude-code"},{"id":"haiku-lumen-7-claude-code"},{"id":"sonnet-new-2-claude-code"},{"id":"sonnet-gpt-9-claude-code"}]}'
+    $rc = Invoke-CpaModelSync 6>$null
+    Assert-Equal 'a refused alias does not fail the sync' $rc 0
+    Assert-True 'the refused alias is not added' (-not ((Get-SyncModelFileNameList).Contains('gpt-9')))
+
+    # -ClaudeOnly: nothing is added, but vanished aliases are still removed.
+    $script:Opt.MainModels = $false
+    $script:syncBody = '{"data":[{"id":"opus-astra-6-3-claude-code"},{"id":"haiku-lumen-7-claude-code"},{"id":"sonnet-fresh-3-claude-code"}]}'
+    $null = Invoke-CpaModelSync 6>$null
+    Assert-Equal '-ClaudeOnly adds nothing and removes what vanished' (Get-SyncModelFileNameList) 'extra-keep,haiku-lumen-7-claude-code,opus-astra-6-3-claude-code'
+    $script:Opt.MainModels = $true
+
+    # The app encrypts the key in the profile: the key of Claude Code for the same address is used.
+    $syncCtx = Get-CpaSyncProfile
+    $pd = Read-CpaJson $syncCtx.Path
+    Set-CpaProp $pd 'inferenceGatewayApiKey' ('x' * 150)
+    Write-CpaJsonFile $syncCtx.Path $pd
+    $script:syncBody = '{"data":[{"id":"opus-astra-6-3-claude-code"},{"id":"haiku-lumen-7-claude-code"}]}'
+    $script:syncSeenKey = ''
+    $null = Invoke-CpaModelSync 6>$null
+    Assert-Equal 'no usable key: nothing is sent' $script:syncSeenKey ''
+    Write-TestFile (Join-Path $env:USERPROFILE '.claude\settings.json') '{"env":{"ANTHROPIC_BASE_URL":"https://cpa.2brain.pro","ANTHROPIC_AUTH_TOKEN":"cc-key"}}'
+    $null = Invoke-CpaModelSync 6>$null
+    Assert-Equal 'the Claude Code key is used when the profile key is encrypted' $script:syncSeenKey 'cc-key'
+    Write-TestFile (Join-Path $env:USERPROFILE '.claude\settings.json') '{"env":{"ANTHROPIC_BASE_URL":"https://other.example.test","ANTHROPIC_AUTH_TOKEN":"other-key"}}'
+    $script:syncSeenKey = ''
+    $null = Invoke-CpaModelSync 6>$null
+    Assert-Equal 'a key saved for another address is never sent' $script:syncSeenKey ''
+
+    # --- runner copy and scheduled task (the scheduler cmdlets are stubbed) ---------
+    $script:schedCalls = @{}
+    $script:schedTask = $null
+    function New-ScheduledTaskAction {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-in so the test never touches the real Task Scheduler.')]
+        param($Execute, $Argument)
+        $script:schedCalls['Action'] = ([string]$Execute + ' ' + [string]$Argument)
+        return 'action'
+    }
+    function New-ScheduledTaskTrigger {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-in so the test never touches the real Task Scheduler.')]
+        param([switch]$AtLogOn, [switch]$Once, $User, $At, $RepetitionInterval, $RepetitionDuration)
+        $null = $User, $At, $RepetitionInterval, $RepetitionDuration, $Once
+        if ($AtLogOn) { return 'logon' }
+        return 'hourly'
+    }
+    function New-ScheduledTaskSettingsSet {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-in so the test never touches the real Task Scheduler.')]
+        param([switch]$StartWhenAvailable, [switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, $MultipleInstances, $ExecutionTimeLimit)
+        $null = $StartWhenAvailable, $AllowStartIfOnBatteries, $DontStopIfGoingOnBatteries, $MultipleInstances, $ExecutionTimeLimit
+        return 'settings'
+    }
+    function New-ScheduledTaskPrincipal {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-in so the test never touches the real Task Scheduler.')]
+        param($UserId, $LogonType, $RunLevel)
+        $null = $UserId, $LogonType, $RunLevel
+        return 'principal'
+    }
+    function Register-ScheduledTask {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-in so the test never touches the real Task Scheduler.')]
+        param($TaskName, $Action, $Trigger, $Settings, $Principal, $Description, [switch]$Force)
+        $null = $Action, $Settings, $Principal, $Description, $Force
+        $script:schedCalls['Name'] = $TaskName
+        $script:schedCalls['Triggers'] = (@($Trigger) -join ',')
+        $script:schedTask = 'registered'
+    }
+    function Get-ScheduledTask {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-in so the test never touches the real Task Scheduler.')]
+        [CmdletBinding()]
+        param($TaskName)
+        $null = $TaskName
+        return $script:schedTask
+    }
+    function Unregister-ScheduledTask {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-in so the test never touches the real Task Scheduler.')]
+        [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'None')]
+        param($TaskName)
+        if ($PSCmdlet.ShouldProcess([string]$TaskName)) { $script:schedTask = $null }
+    }
+
+    Remove-Item -LiteralPath (Get-CpaSyncDir) -Recurse -Force -ErrorAction SilentlyContinue
+    Install-CpaSyncRunner -SourcePath $installer
+    Assert-Equal 'the runner is a copy of the installer' ([System.IO.File]::ReadAllText((Get-CpaSyncRunner), [System.Text.Encoding]::UTF8)) $text
+    $runnerBytes = [System.IO.File]::ReadAllBytes((Get-CpaSyncRunner))
+    Assert-True 'the runner has no BOM' (-not ($runnerBytes[0] -eq 0xEF -and $runnerBytes[1] -eq 0xBB))
+
+    # Without a file (irm | iex) the release copy is downloaded and its checksum is checked.
+    $script:sumsWrong = $false
+    function Invoke-WebRequest {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-in so the test never reaches the network.')]
+        param($Uri, $OutFile, [switch]$UseBasicParsing)
+        $null = $UseBasicParsing
+        if ($Uri.EndsWith('/install.ps1')) { Copy-Item -LiteralPath $installer -Destination $OutFile -Force; return }
+        $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($script:sumsWrong) { $hash = ('0' * 64) }
+        Write-TestFile $OutFile ($hash + '  install.ps1' + "`n")
+    }
+    Remove-Item -LiteralPath (Get-CpaSyncDir) -Recurse -Force
+    Install-CpaSyncRunner -SourcePath ''
+    Assert-Equal 'the downloaded runner matches the release' ([System.IO.File]::ReadAllText((Get-CpaSyncRunner), [System.Text.Encoding]::UTF8)) $text
+    Remove-Item -LiteralPath (Get-CpaSyncDir) -Recurse -Force
+    $script:sumsWrong = $true
+    $failed = $false
+    try { Install-CpaSyncRunner -SourcePath '' } catch { $failed = $true }
+    Assert-True 'a download with a wrong checksum is refused' $failed
+    Assert-True 'a refused download leaves no runner' (-not (Test-Path -LiteralPath (Get-CpaSyncRunner)))
+    $script:sumsWrong = $false
+
+    $script:Opt.MainModels = $true
+    Enable-CpaAutoSync 6>$null
+    Assert-True 'auto-sync is on after enabling' (Test-CpaAutoSyncOn)
+    Assert-Equal 'the task has the expected name' $script:schedCalls['Name'] 'claude-cpa-model-sync'
+    Assert-Equal 'the task has a logon trigger and an hourly trigger' $script:schedCalls['Triggers'] 'logon,hourly'
+    Assert-True 'the task runs the runner with -SyncModels' ($script:schedCalls['Action'].Contains('-SyncModels') -and $script:schedCalls['Action'].Contains((Get-CpaSyncRunner)) -and $script:schedCalls['Action'].StartsWith('powershell.exe'))
+    Assert-True 'the task does not carry -ClaudeOnly by default' (-not $script:schedCalls['Action'].Contains('-ClaudeOnly'))
+    $script:Opt.MainModels = $false
+    Enable-CpaAutoSync 6>$null
+    Assert-True 'the task remembers -ClaudeOnly' ($script:schedCalls['Action'].Contains('-ClaudeOnly'))
+    $script:Opt.MainModels = $true
+    $script:Opt.AutoSync = $false
+    $said = (& { Enable-CpaAutoSync } 6>&1 | Out-String)
+    Assert-True 'auto-sync is off after -NoAutoSync' (-not (Test-CpaAutoSyncOn))
+    Assert-True '-NoAutoSync removes the runner folder' (-not (Test-Path -LiteralPath (Get-CpaSyncDir)))
+    Assert-True '-NoAutoSync says what it did' ($said.Trim().Length -gt 0)
+    $said = (& { Enable-CpaAutoSync } 6>&1 | Out-String)
+    Assert-Equal '-NoAutoSync is silent when nothing was enabled' $said.Trim() ''
+    $script:Opt.AutoSync = $true
+
+    # Not configured for CPA: quiet, and nothing is written.
+    Remove-Item -LiteralPath $syncSupport -Recurse -Force
+    Remove-Item -LiteralPath $syncModelFile -Force -ErrorAction SilentlyContinue
+    $rc = Invoke-CpaModelSync 6>$null
+    Assert-Equal 'sync without a profile returns 0' $rc 0
+    Assert-True 'sync without a profile writes nothing' (-not (Test-Path -LiteralPath $syncModelFile))
 } finally {
     $env:USERPROFILE = $realProfile
     $env:LOCALAPPDATA = $realLocal

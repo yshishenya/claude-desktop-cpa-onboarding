@@ -47,6 +47,7 @@ readonly CLAUDE_CODE_DIR="${HOME}/.claude"
 # gpt/codex/deepseek, because Claude Desktop drops such names. Keep in sync with
 # scripts/sync-cpa-main-models.py.
 MAIN_MODEL_SPECS=(
+  'opus-astra-6-3-claude-code=GPT 6.3 Astra=claude-opus-5-5'
   'opus-astra-6-2-claude-code=GPT 6.2 Astra=claude-opus-5-5'
   'sonnet-sol-6-2-claude-code=GPT 6.2 Sol=claude-sonnet-5'
   'sonnet-terra-6-1-claude-code=GPT 6.1 Terra=claude-sonnet-5'
@@ -91,6 +92,15 @@ DRY_RUN=0
 LIST_MODELS=0
 ADD_MODELS=()
 REMOVE_MODELS=()
+SYNC_MODELS=0
+# 1: after a configure run, keep the model list up to date with a LaunchAgent.
+AUTO_SYNC=1
+readonly AUTO_SYNC_LABEL="pro.2brain.claude-cpa-model-sync"
+readonly AUTO_SYNC_PLIST="${HOME}/Library/LaunchAgents/${AUTO_SYNC_LABEL}.plist"
+readonly AUTO_SYNC_DIR="${CONFIG_DIR}/sync"
+readonly AUTO_SYNC_RUNNER="${AUTO_SYNC_DIR}/install.sh"
+readonly AUTO_SYNC_LOG="${CONFIG_DIR}/sync.log"
+readonly RELEASE_BASE_URL="https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download"
 
 TMP_DIR=""
 MOUNT_DIR=""
@@ -318,6 +328,12 @@ claude-desktop-cpa — установка/обновление Claude Desktop и
   --dmg-url URL        Свой URL DMG или ZIP для установки/обновления.
                        Приложение всё равно должно быть подписано Anthropic
                        и заверено Apple.
+  --sync-models        Один раз сверить список моделей Claude Desktop с тем, что
+                       открыто ключу CPA: добавить новые и убрать отозванные alias.
+                       Ничего не пишет, пока Claude запущен или менять нечего.
+  --no-auto-sync       Не включать и выключить автоматическую сверку списка
+                       моделей (по умолчанию установщик включает её: раз в час и
+                       при входе в систему, см. «Автообновление списка моделей»).
   --force              Записать конфиг даже если проверка Claude не прошла.
   --yes                Не задавать вопросов (если ключ уже найден).
   --ask-key            Не искать сохранённый ключ, а спросить новый
@@ -374,9 +390,23 @@ Claude Code (~/.claude/settings.json):
   - tier (sonnet/opus/haiku/fable/mythos) определяется по ID модели;
   - после изменения списка Claude нужно перезапустить.
 
+Автообновление списка моделей:
+  - после настройки установщик включает LaunchAgent
+    ~/Library/LaunchAgents/pro.2brain.claude-cpa-model-sync.plist: раз в час и при
+    входе в систему он запускает свою копию установщика с --sync-models;
+  - копия лежит в ~/.config/claude-desktop-cpa/sync/install.sh (скачана из выпуска
+    и сверена с SHA256SUMS), журнал: ~/.config/claude-desktop-cpa/sync.log;
+  - он берёт адрес и ключ из профиля Claude Desktop, спрашивает у CPA список
+    моделей (ключ уходит только на адрес из этого же профиля) и правит только список
+    моделей: добавляет новые alias вида opus-…-claude-code, sonnet-…-claude-code,
+    haiku-…-claude-code и убирает отозванные;
+  - пока Claude запущен, он ничего не пишет и повторит попытку позже; новые
+    модели видны после перезапуска Claude;
+  - выключить: --no-auto-sync (удалит LaunchAgent и копию).
+
 Основные модели CPA:
-  - по умолчанию добавляются GPT 6.2 Astra, GPT 6.2 Sol, GPT 6.1 Terra и
-    GPT-6 Luna (alias вида opus-astra-6-2-claude-code);
+  - по умолчанию добавляются GPT 6.3 Astra, GPT 6.2 Astra, GPT 6.2 Sol,
+    GPT 6.1 Terra и GPT-6 Luna (alias вида opus-astra-6-3-claude-code);
   - alias для них создаются один раз на сервере скриптом
     scripts/sync-cpa-main-models.py (нужен management key);
   - обычному пользователю management key не нужен: установщик только
@@ -419,6 +449,9 @@ parse_args() {
       --add-model=*) ADD_MODELS+=("${1#*=}") ;;
       --remove-model) shift; [[ $# -gt 0 ]] || die "--remove-model требует значение"; REMOVE_MODELS+=("$1") ;;
       --remove-model=*) REMOVE_MODELS+=("${1#*=}") ;;
+      --sync-models) SYNC_MODELS=1; DO_INSTALL=0; DO_UPDATE=0; DO_CONFIGURE=0; DO_RESTART=0; DO_CLAUDE_CODE=0; ASSUME_YES=1 ;;
+      --auto-sync) AUTO_SYNC=1 ;;
+      --no-auto-sync) AUTO_SYNC=0 ;;
       --force) FORCE=1 ;;
       --yes) ASSUME_YES=1 ;;
       --ask-key) ASK_KEY=1 ;;
@@ -1047,6 +1080,7 @@ resolve_claude_models() {
 # The model behind a main-model alias (what the key may hold under its own name).
 main_model_source() {
   case "$1" in
+    opus-astra-6-3-claude-code) echo "gpt-6.3-astra" ;;
     opus-astra-6-2-claude-code) echo "gpt-6.2-astra" ;;
     sonnet-sol-6-2-claude-code) echo "gpt-6.2-sol" ;;
     sonnet-terra-6-1-claude-code) echo "gpt-6.1-terra" ;;
@@ -1789,6 +1823,13 @@ check_mode() {
     check_ok=0
   fi
   log
+  log "== Автообновление списка моделей =="
+  if [[ -f "$AUTO_SYNC_PLIST" && -x "$AUTO_SYNC_RUNNER" ]]; then
+    log "auto_sync: on ($AUTO_SYNC_LABEL)"
+  else
+    log "auto_sync: off (включится при следующей настройке; выключить насовсем: --no-auto-sync)"
+  fi
+  log
 
   log "== Claude Code (~/.claude/settings.json) =="
   python3 - "$CLAUDE_CODE_DIR/settings.json" "$BASE_URL" <<'PY' || true
@@ -1853,9 +1894,308 @@ PY
   exit 1
 }
 
+# --- Model list sync ---------------------------------------------------------
+# Claude Desktop shows only the models written into its profile (inferenceModels
+# replaces discovery), so a new CPA alias never appears by itself. The sync below
+# reads the profile, asks CPA which models the key holds and changes only the
+# model list: it adds aliases named <opus|sonnet|haiku>-...-claude-code that the
+# key holds and drops those the key no longer holds. It never touches the other
+# profile settings, and it writes nothing while Claude runs or when nothing changed.
+
+# Prints the plan: "A<TAB>spec" (add), "R<TAB>id" (remove), "P<TAB>profile path".
+# $1 is a file with a key to try, or empty to use the key stored in the profile;
+# a key from a file is sent only when the profile points at the host in $2.
+# Exit 0 = plan printed (possibly empty), 3 = the key was refused or CPA is
+# unreachable, 4 = Claude Desktop is not configured for CPA yet, 5 = the profile
+# holds no usable key.
+sync_models_plan() {
+  python3 - "$SUPPORT_DIR" "$MODELS_FILE" "$WITH_MAIN_MODELS" "${1:-}" "${2:-}" "${MAIN_MODEL_SPECS[@]}" <<'PY'
+import json, os, re, sys, urllib.request
+from urllib.parse import urlsplit
+
+support, models_file, with_main, keyfile, want_host = sys.argv[1:6]
+specs = sys.argv[6:]
+cfg = os.path.join(support, "configLibrary")
+try:
+    uid = json.load(open(os.path.join(cfg, "_meta.json"), encoding="utf-8")).get("appliedId")
+    ppath = os.path.join(cfg, uid + ".json")
+    profile = json.load(open(ppath, encoding="utf-8"))
+except Exception:
+    sys.exit(4)
+if profile.get("inferenceProvider") != "gateway":
+    sys.exit(4)
+base = (profile.get("inferenceGatewayBaseUrl") or "").rstrip("/")
+if not base.startswith(("https://", "http://")):
+    sys.exit(4)
+if keyfile:
+    # A key found elsewhere (Claude Code, Codex) goes only to the host it was saved for.
+    if (urlsplit(base).hostname or "").lower() != want_host.lower():
+        sys.exit(5)
+    key = open(keyfile, encoding="utf-8").read()
+else:
+    key = profile.get("inferenceGatewayApiKey")
+if not isinstance(key, str) or not key.strip():
+    sys.exit(5)
+
+# The key goes only to the address that already holds it in the profile.
+try:
+    req = urllib.request.Request(base + "/v1/models", headers={"x-api-key": key.strip()})
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        data = json.load(resp)
+    ids = sorted({m["id"] for m in data.get("data", []) if isinstance(m, dict) and isinstance(m.get("id"), str)})
+except Exception:
+    sys.exit(3)
+if not ids:
+    sys.exit(3)
+
+CONVENTION = re.compile(r"^(opus|sonnet|haiku)-[a-z0-9]+(-[a-z0-9]+)*-claude-code$")
+BEHAVES = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5", "haiku": "claude-haiku-5-5"}
+known = {s.split("=", 2)[0]: s for s in specs}
+
+def derived(name):
+    tier = name.split("-", 1)[0]
+    middle = name[len(tier) + 1:-len("-claude-code")].split("-")
+    words = [w.title() for w in middle if not w.isdigit()]
+    nums = [w for w in middle if w.isdigit()]
+    label = " ".join(words + ([".".join(nums)] if nums else [])) or name
+    return "%s=%s=%s" % (name, label, BEHAVES[tier])
+
+try:
+    current = json.load(open(models_file, encoding="utf-8"))
+except Exception:
+    current = []
+have = {m.get("name") for m in current if isinstance(m, dict)}
+held = [i for i in ids if CONVENTION.match(i)]
+if with_main == "1":
+    for name in held:
+        if name not in have:
+            print("A\t" + (known.get(name) or derived(name)))
+for name in sorted(have):
+    if isinstance(name, str) and CONVENTION.match(name) and name not in ids:
+        print("R\t" + name)
+print("P\t" + ppath)
+PY
+}
+
+# Rebuilds inferenceModels in the applied profile: entries named in $removed or
+# $added are replaced, everything else (the built-in Claude models, other
+# settings) stays as it is. Extras come from models.json the same way
+# write_config builds them.
+sync_models_apply() {
+  local profile="$1" removed="$2" added="$3"
+  python3 - "$SUPPORT_DIR" "$MODELS_FILE" "$profile" "$removed" "$added" <<'PY'
+import json, os, shutil, sys
+
+support, models_file, ppath, removed, added = sys.argv[1:6]
+touch = {n for n in (removed + "\n" + added).split("\n") if n}
+profile = json.load(open(ppath, encoding="utf-8"))
+models = [m for m in profile.get("inferenceModels", []) if isinstance(m, dict) and m.get("name") not in touch]
+seen = {m["name"] for m in models if isinstance(m.get("name"), str)}
+allowed = ("name", "labelOverride", "supports1m", "prefer1m", "anthropicFamilyTier", "isFamilyDefault", "behavesAs", "maxEffort")
+try:
+    extra = json.load(open(models_file, encoding="utf-8"))
+except Exception:
+    extra = []
+for entry in extra if isinstance(extra, list) else []:
+    name = entry.get("name") if isinstance(entry, dict) else None
+    if not isinstance(name, str) or not name.strip() or name in seen:
+        continue
+    item = {k: entry[k] for k in allowed if k in entry}
+    item["name"] = name
+    item.setdefault("supports1m", False)
+    if item.get("anthropicFamilyTier") not in ("sonnet", "opus", "haiku", "fable", "mythos"):
+        low = name.lower()
+        item["anthropicFamilyTier"] = next((t for t in ("fable", "mythos", "opus", "haiku", "sonnet") if t in low), "sonnet")
+    models.append(item)
+    seen.add(name)
+
+backups = os.path.join(support, ".cpa-backups")
+os.makedirs(backups, mode=0o700, exist_ok=True)
+shutil.copy2(ppath, os.path.join(backups, "sync-" + os.path.basename(ppath)))
+os.chmod(os.path.join(backups, "sync-" + os.path.basename(ppath)), 0o600)
+profile["inferenceModels"] = models
+tmp = ppath + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(profile, f, ensure_ascii=False, indent=2)
+    f.write("\n")
+os.chmod(tmp, 0o600)
+os.replace(tmp, ppath)
+PY
+}
+
+sync_models() {
+  app_installed || return 0
+  local say=0
+  [[ -t 1 ]] && say=1
+  if app_running; then
+    [[ "$say" -eq 0 ]] || log "Claude запущен: список моделей не меняю, попробую позже."
+    return 0
+  fi
+  local plan="" rc=0 kind value profile="" candidate keyfile host
+  local -a add=() remove=()
+  local -a candidates=("")
+  host="$(url_host "$BASE_URL")"
+  candidate="$(key_from_claude_settings "$host" 2>/dev/null || true)"
+  [[ -z "$candidate" ]] || candidates+=("$candidate")
+  candidate="$(key_from_codex "$host" 2>/dev/null || true)"
+  [[ -z "$candidate" ]] || candidates+=("$candidate")
+  keyfile="$(new_tmp_file)"
+  for candidate in "${candidates[@]}"; do
+    if [[ -n "$candidate" ]]; then
+      printf '%s' "$candidate" > "$keyfile"
+      rc=0
+      plan="$(sync_models_plan "$keyfile" "$host")" || rc=$?
+    else
+      rc=0
+      plan="$(sync_models_plan "" "")" || rc=$?
+    fi
+    # 3 (refused or unreachable) and 5 (no key here) move on to the next key.
+    [[ "$rc" -eq 3 || "$rc" -eq 5 ]] || break
+  done
+  case "$rc" in
+    0) ;;
+    3|5) [[ "$say" -eq 0 ]] || warn "CPA недоступен или ключ не принят: список моделей не менял."; return 0 ;;
+    4) [[ "$say" -eq 0 ]] || log "Claude Desktop ещё не настроен на CPA: запустите установку."; return 0 ;;
+    *) warn "Сверка списка моделей не удалась (код $rc)."; return 1 ;;
+  esac
+  while IFS=$'\t' read -r kind value; do
+    case "$kind" in
+      A) add+=("$value") ;;
+      R) remove+=("$value") ;;
+      P) profile="$value" ;;
+    esac
+  done <<<"$plan"
+  if [[ ${#add[@]} -eq 0 && ${#remove[@]} -eq 0 ]]; then
+    [[ "$say" -eq 0 ]] || log "Список моделей уже актуален."
+    return 0
+  fi
+  [[ -n "$profile" ]] || return 0
+  local spec added_names="" removed_names=""
+  if [[ ${#remove[@]} -gt 0 ]]; then
+    update_models_file remove "${remove[@]}" >/dev/null
+    removed_names="$(printf '%s\n' "${remove[@]}")"
+  fi
+  for spec in "${add[@]+"${add[@]}"}"; do
+    if update_models_file add "$spec" >/dev/null 2>&1; then
+      added_names="${added_names}${spec%%=*}"$'\n'
+    else
+      [[ "$say" -eq 0 ]] || warn "Не добавил ${spec%%=*}: Claude Desktop не принимает такое имя."
+    fi
+  done
+  sync_models_apply "$profile" "$removed_names" "$added_names"
+  log "$(date '+%Y-%m-%d %H:%M') Список моделей обновлён. Добавлено: ${added_names//$'\n'/ }| убрано: ${removed_names//$'\n'/ }| перезапусти Claude, чтобы увидеть."
+}
+
+# --- Auto-sync (LaunchAgent) -------------------------------------------------
+
+# The LaunchAgent plist (a pure function of its arguments, so tests can read it).
+render_auto_sync_plist() {
+  local runner="$1" logfile="$2" extra="" arg
+  shift 2
+  for arg in "$@"; do
+    extra="${extra}    <string>${arg}</string>"$'\n'
+  done
+  cat <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${AUTO_SYNC_LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>${runner}</string>
+    <string>--sync-models</string>
+${extra}  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>3600</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>StandardOutPath</key>
+  <string>${logfile}</string>
+  <key>StandardErrorPath</key>
+  <string>${logfile}</string>
+</dict>
+</plist>
+EOF
+}
+
+# Puts the runner (a copy of this installer) in place. A file run directly is
+# copied; `curl | bash` has no file, so the release copy is downloaded and
+# checked against SHA256SUMS of the same release.
+install_auto_sync_runner() {
+  mkdir -p "$AUTO_SYNC_DIR" || return 1
+  chmod 700 "$AUTO_SYNC_DIR" 2>/dev/null || true
+  local src="${BASH_SOURCE[0]:-}" tmp sums want got
+  tmp="$(new_tmp_file)"
+  if [[ -n "$src" && -f "$src" ]] && grep -q -- '--sync-models' "$src"; then
+    cp "$src" "$tmp" || return 1
+  else
+    sums="$(new_tmp_file)"
+    curl -fsSL --max-time 60 -o "$tmp" "$RELEASE_BASE_URL/install.sh" || return 1
+    curl -fsSL --max-time 60 -o "$sums" "$RELEASE_BASE_URL/SHA256SUMS" || return 1
+    want="$(awk '$2 == "install.sh" || $2 == "*install.sh" {print $1}' "$sums" | head -n1)"
+    got="$(shasum -a 256 "$tmp" | awk '{print $1}')"
+    [[ -n "$want" && "$want" == "$got" ]] || { warn "Контрольная сумма install.sh из выпуска не совпала."; return 1; }
+    grep -q -- '--sync-models' "$tmp" || { warn "В последнем выпуске ещё нет режима --sync-models."; return 1; }
+  fi
+  bash -n "$tmp" || return 1
+  install -m 700 "$tmp" "$AUTO_SYNC_RUNNER" || return 1
+}
+
+remove_auto_sync() {
+  local uid_domain
+  uid_domain="gui/$(id -u)"
+  launchctl bootout "$uid_domain/$AUTO_SYNC_LABEL" >/dev/null 2>&1 || true
+  rm -f "$AUTO_SYNC_PLIST" "$AUTO_SYNC_RUNNER" 2>/dev/null || true
+  rmdir "$AUTO_SYNC_DIR" 2>/dev/null || true
+}
+
+# Never fails the installer: a problem here only means no auto-update.
+enable_auto_sync() {
+  if [[ "$AUTO_SYNC" -eq 0 ]]; then
+    if [[ -f "$AUTO_SYNC_PLIST" || -f "$AUTO_SYNC_RUNNER" ]]; then
+      remove_auto_sync
+      log "Автообновление списка моделей выключено."
+    fi
+    return 0
+  fi
+  if ! install_auto_sync_runner; then
+    warn "Автообновление списка моделей не включено: не удалось подготовить копию установщика. Список обновится при следующем запуске установки."
+    return 0
+  fi
+  mkdir -p "$(dirname "$AUTO_SYNC_PLIST")" "$CONFIG_DIR" || return 0
+  local -a extra_args=()
+  # --claude-only is remembered: the sync then never adds the GPT models.
+  [[ "$WITH_MAIN_MODELS" -eq 1 ]] || extra_args+=(--claude-only)
+  render_auto_sync_plist "$AUTO_SYNC_RUNNER" "$AUTO_SYNC_LOG" "${extra_args[@]+"${extra_args[@]}"}" > "$AUTO_SYNC_PLIST" || return 0
+  chmod 600 "$AUTO_SYNC_PLIST" 2>/dev/null || true
+  local uid_domain
+  uid_domain="gui/$(id -u)"
+  launchctl bootout "$uid_domain/$AUTO_SYNC_LABEL" >/dev/null 2>&1 || true
+  if launchctl bootstrap "$uid_domain" "$AUTO_SYNC_PLIST" >/dev/null 2>&1; then
+    log "Автообновление списка моделей включено (раз в час и при входе; выключить: --no-auto-sync)."
+  else
+    warn "LaunchAgent не загрузился. Новые модели появятся при следующем запуске установки."
+  fi
+}
+
 main() {
   parse_args "$@"
   require_env
+
+  if [[ "$SYNC_MODELS" -eq 1 ]]; then
+    sync_models
+    exit $?
+  fi
 
   # A key copied from a chat or an email often carries an extra space, a line
   # break or terminal escape codes; clean it before it is used or validated.
@@ -1910,6 +2250,7 @@ main() {
     [[ -n "$extra" ]] && log "extra models: $extra"
     resolve_key || true
     log "Были бы записаны профиль CPA, _meta.json и deploymentMode=3p."
+    log "Автообновление списка моделей: $([[ "$AUTO_SYNC" -eq 1 ]] && echo "было бы включено (LaunchAgent, раз в час)" || echo "было бы выключено")."
     log "Claude был бы перезапущен: $([[ "$DO_RESTART" -eq 1 ]] && echo yes || echo no)."
     exit 0
   fi
@@ -1950,6 +2291,7 @@ main() {
     else
       log "Конфиг записан. Claude не запускался (--no-restart)."
     fi
+    enable_auto_sync
   fi
 
   log
