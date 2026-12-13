@@ -41,6 +41,7 @@ def entry(alias, target_model, provider="openai"):
 
 STATE = {
     "aliases": [
+        route("gpt-6.3-astra", "gpt-6.3-astra"),
         route("gpt-6.2-astra", "gpt-6.2-astra"),
         route("gpt-6.2-sol", "gpt-6.2-sol"),
         route("gpt-6.1-terra", "gpt-6.1-terra"),
@@ -168,7 +169,7 @@ def main():
         fail("the plan (no --apply) changed the server")
     if any(method != "GET" for method, _ in CALLS):
         fail("the plan sent a request that is not a read")
-    for alias in ("opus-astra-6-2-claude-code", "sonnet-sol-6-2-claude-code",
+    for alias in ("opus-astra-6-3-claude-code", "opus-astra-6-2-claude-code", "sonnet-sol-6-2-claude-code",
                   "sonnet-terra-6-1-claude-code", "haiku-luna-6-claude-code"):
         if "+ alias " + alias not in out:
             fail("the plan does not announce the new alias " + alias)
@@ -180,6 +181,7 @@ def main():
     if code != 0:
         fail("apply failed: " + out)
     new_aliases = {
+        "opus-astra-6-3-claude-code": "gpt-6.3-astra",
         "opus-astra-6-2-claude-code": "gpt-6.2-astra",
         "sonnet-sol-6-2-claude-code": "gpt-6.2-sol",
         "sonnet-terra-6-1-claude-code": "gpt-6.1-terra",

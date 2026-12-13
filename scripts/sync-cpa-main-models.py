@@ -31,6 +31,13 @@ API_PREFIX = "/v0/management/plugins/cpa-key-policy"
 # install.sh and MainModels in install.ps1 (a test checks this).
 MAIN_MODELS = [
     {
+        "alias": "opus-astra-6-3-claude-code",
+        "source": "gpt-6.3-astra",
+        "label": "GPT 6.3 Astra",
+        "tier": "opus",
+        "behaves_as": "claude-opus-5-5",
+    },
+    {
         "alias": "opus-astra-6-2-claude-code",
         "source": "gpt-6.2-astra",
         "label": "GPT 6.2 Astra",
