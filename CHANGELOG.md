@@ -5,6 +5,8 @@
 
 ## [Не выпущено]
 
+## [1.4.0] — 2026-12-18
+
 ### Добавлено
 
 - **Модели Google (Gemini 4 Hydrogen, Neon, Carbon)** в Claude Desktop и в
@@ -173,7 +175,8 @@
 
 - Первый выпуск: установщик Claude Desktop для macOS с подключением к CPA.
 
-[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.3.0...HEAD
+[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.5...v1.3.0
 [1.2.5]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.3...v1.2.4
