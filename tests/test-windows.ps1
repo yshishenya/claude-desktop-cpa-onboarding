@@ -637,7 +637,7 @@ ManifestType: installer
         function Test-CpaModelAccess {
             param([string]$Model, [switch]$Strict, [switch]$DenyOnly)
             $null = $Strict, $DenyOnly
-            return ($Model -ne 'gemini-4-neon')
+            return ($Model -ne 'sonnet-neon-4-claude-code')
         }
         Resolve-CpaGoogleModel 6>$null
     }
@@ -647,9 +647,9 @@ ManifestType: installer
     Write-CpaClaudeCodeConfig 6>$null
     Write-CpaClaudeCodeConfig 6>$null
     $s = Get-TestSetting
-    Assert-Equal 'google: own rows stay, ours are added once' (@($s.modelPicker.options | ForEach-Object { $_.model }) -join ',') 'my-own,gemini-4-hydrogen,gemini-4-carbon'
+    Assert-Equal 'google: own rows stay, ours are added once' (@($s.modelPicker.options | ForEach-Object { $_.model }) -join ',') 'my-own,opus-hydrogen-4-claude-code,sonnet-carbon-4-claude-code'
     Assert-True 'google: replaceBuiltInOptions of the user stays' ($s.modelPicker.replaceBuiltInOptions -eq $true)
-    $script:CpaGoogleOk = @{ 'gemini-4-hydrogen' = $false; 'gemini-4-neon' = $false; 'gemini-4-carbon' = $false }
+    $script:CpaGoogleOk = @{ 'opus-hydrogen-4-claude-code' = $false; 'sonnet-neon-4-claude-code' = $false; 'sonnet-carbon-4-claude-code' = $false }
     Write-CpaClaudeCodeConfig 6>$null
     $s = Get-TestSetting
     Assert-Equal 'google: rows the key lost are removed, own rows stay' (@($s.modelPicker.options | ForEach-Object { $_.model }) -join ',') 'my-own'

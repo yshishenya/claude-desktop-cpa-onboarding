@@ -65,6 +65,28 @@ MAIN_MODELS = [
         "tier": "haiku",
         "behaves_as": "claude-haiku-5-5",
     },
+    # Google models (via the antigravity provider). The alias hides "gemini" for Claude Desktop.
+    {
+        "alias": "opus-hydrogen-4-claude-code",
+        "source": "gemini-4-hydrogen",
+        "label": "Gemini 4 Hydrogen",
+        "tier": "opus",
+        "behaves_as": "claude-opus-5-5",
+    },
+    {
+        "alias": "sonnet-neon-4-claude-code",
+        "source": "gemini-4-neon",
+        "label": "Gemini 4 Neon",
+        "tier": "sonnet",
+        "behaves_as": "claude-sonnet-5",
+    },
+    {
+        "alias": "sonnet-carbon-4-claude-code",
+        "source": "gemini-4-carbon",
+        "label": "Gemini 4 Carbon",
+        "tier": "sonnet",
+        "behaves_as": "claude-sonnet-5",
+    },
 ]
 
 # The base Claude models (Opus, Sonnet, Haiku 5.5 and Fable 5.2). Their global aliases already exist (alias ==

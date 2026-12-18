@@ -94,14 +94,10 @@ $script:CpaConst = @{
         @{ name = 'opus-astra-6-2-claude-code';    label = 'GPT 6.2 Astra'; behavesAs = 'claude-opus-5-5' },
         @{ name = 'sonnet-sol-6-2-claude-code';    label = 'GPT 6.2 Sol';   behavesAs = 'claude-sonnet-5' },
         @{ name = 'sonnet-terra-6-1-claude-code';  label = 'GPT 6.1 Terra'; behavesAs = 'claude-sonnet-5' },
-        @{ name = 'haiku-luna-6-claude-code';      label = 'GPT-6 Luna';    behavesAs = 'claude-haiku-5-5' }
-    )
-    # Google models for Claude Code only (Claude Desktop drops names with "gemini").
-    # Keep in sync with GOOGLE_MODEL_SPECS in install.sh.
-    GoogleModels  = @(
-        @{ name = 'gemini-4-hydrogen'; label = 'Gemini 4 Hydrogen' },
-        @{ name = 'gemini-4-neon';     label = 'Gemini 4 Neon' },
-        @{ name = 'gemini-4-carbon';   label = 'Gemini 4 Carbon' }
+        @{ name = 'haiku-luna-6-claude-code';      label = 'GPT-6 Luna';    behavesAs = 'claude-haiku-5-5' },
+        @{ name = 'opus-hydrogen-4-claude-code';   label = 'Gemini 4 Hydrogen'; behavesAs = 'claude-opus-5-5' },
+        @{ name = 'sonnet-neon-4-claude-code';     label = 'Gemini 4 Neon';     behavesAs = 'claude-sonnet-5' },
+        @{ name = 'sonnet-carbon-4-claude-code';   label = 'Gemini 4 Carbon';   behavesAs = 'claude-sonnet-5' }
     )
     CaskUrl       = 'https://formulae.brew.sh/api/cask/claude.json'
     WingetRaw     = 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/a/Anthropic/Claude'
@@ -1252,14 +1248,20 @@ function Resolve-CpaFable {
     }
 }
 
-# Checks which Google models the key can use; Write-CpaClaudeCodeConfig adds those to
+# The Gemini aliases among the main models. Claude Desktop gets them through Add-CpaMainModel;
+# Claude Code through the modelPicker rows written by Write-CpaClaudeCodeConfig.
+function Get-CpaGoogleModel {
+    return @($script:CpaConst.MainModels | Where-Object { $_.label -like 'Gemini*' })
+}
+
+# Checks which Gemini aliases the key can use; Write-CpaClaudeCodeConfig adds those to
 # the Claude Code model picker and removes the ones the key lost.
 function Resolve-CpaGoogleModel {
     $script:CpaGoogleOk = @{}
     $script:CpaGoogleAdded = @()
     $script:CpaGoogleSkipped = @()
     Write-CpaLog 'Проверяю модели Google для Claude Code...'
-    foreach ($g in $script:CpaConst.GoogleModels) {
+    foreach ($g in (Get-CpaGoogleModel)) {
         $ok = [bool](Test-CpaModelAccess $g.name)
         $script:CpaGoogleOk[$g.name] = $ok
         if ($ok) {
@@ -1280,6 +1282,9 @@ function Get-CpaMainModelSource {
         'sonnet-sol-6-2-claude-code'   { return 'gpt-6.2-sol' }
         'sonnet-terra-6-1-claude-code' { return 'gpt-6.1-terra' }
         'haiku-luna-6-claude-code'     { return 'gpt-6-luna' }
+        'opus-hydrogen-4-claude-code'  { return 'gemini-4-hydrogen' }
+        'sonnet-neon-4-claude-code'    { return 'gemini-4-neon' }
+        'sonnet-carbon-4-claude-code'  { return 'gemini-4-carbon' }
         default                        { return '' }
     }
 }
@@ -1293,7 +1298,7 @@ function Write-CpaSkippedMainModelHelp {
     if ($r.Status -eq 200) {
         try { $ids = @((($r.Body | ConvertFrom-Json).data) | ForEach-Object { $_.id }) } catch { $ids = @() }
     }
-    Write-CpaWarn 'GPT-модели не добавлены: у ключа нет доступа к alias основных моделей.'
+    Write-CpaWarn 'Основные модели (GPT, Gemini) не добавлены: у ключа нет доступа к их alias.'
     foreach ($a in $Alias) {
         $src = Get-CpaMainModelSource $a
         if ($src -and ($ids -contains $src)) {
@@ -1662,10 +1667,10 @@ function Write-CpaClaudeCodeConfig {
         if ($picker -isnot [System.Management.Automation.PSCustomObject] -or ($optionsProp -and $optionsProp.Value -isnot [array])) {
             $null = $notes.Add('modelPicker в settings.json имеет другой вид: модели Google не добавлены')
         } else {
-            $ours = @($script:CpaConst.GoogleModels | ForEach-Object { $_.name })
+            $ours = @(Get-CpaGoogleModel | ForEach-Object { $_.name })
             $options = @()
             if ($optionsProp) { $options = @($optionsProp.Value | Where-Object { $ours -notcontains $_.model }) }
-            foreach ($g in $script:CpaConst.GoogleModels) {
+            foreach ($g in (Get-CpaGoogleModel)) {
                 if ($script:CpaGoogleOk[$g.name]) {
                     $options += [pscustomobject][ordered]@{ model = $g.name; label = $g.label; description = 'Google через CPA' }
                 }
@@ -2192,9 +2197,9 @@ function Invoke-CpaMain {
         $claudeInList = @($script:CpaConst.ModelSonnet, $script:CpaConst.ModelOpus, $script:CpaConst.ModelHaiku | Where-Object { $script:CpaClaudeOk[$_] })
         Write-CpaLog ('Модели Claude: ' + ($claudeInList -join ' '))
         if ($script:Opt.MainModels) {
-            if ($script:CpaMainAdded.Count -gt 0) { Write-CpaLog ('Модели GPT в списке: ' + ($script:CpaMainAdded -join ', ')) }
+            if ($script:CpaMainAdded.Count -gt 0) { Write-CpaLog ('Основные модели (GPT, Gemini) в списке: ' + ($script:CpaMainAdded -join ', ')) }
             if ($script:CpaMainSkipped.Count -gt 0) {
-                Write-CpaWarn ('Модели GPT, которых нет в списке (ключу не выданы): ' + ($script:CpaMainSkipped -join ', '))
+                Write-CpaWarn ('Основные модели (GPT, Gemini), которых нет в списке (ключу не выданы): ' + ($script:CpaMainSkipped -join ', '))
                 Write-CpaWarn 'Передайте это администратору CPA и запустите установку ещё раз.'
             }
         }

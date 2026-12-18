@@ -293,16 +293,16 @@ curl() {
   printf '{"type":"message"}' > "$out"
   case " $STUB_DENY " in *" $model "*) printf '401' ;; *) printf '200' ;; esac
 }
-STUB_DENY="gemini-4-neon"
+STUB_DENY="sonnet-neon-4-claude-code"
 resolve_google_models >/dev/null 2>&1
 [[ "$GOOGLE_ADDED_LABELS" == "Gemini 4 Hydrogen, Gemini 4 Carbon" ]] || fail "Google models the key can use must be listed (got $GOOGLE_ADDED_LABELS)"
 [[ "$GOOGLE_SKIPPED_LABELS" == "Gemini 4 Neon" ]] || fail "a refused Google model must be reported (got $GOOGLE_SKIPPED_LABELS)"
 printf '{"modelPicker":{"options":[{"model":"my-own","label":"Mine"}],"replaceBuiltInOptions":true}}' > "$settings"
 write_claude_code_config >/dev/null
-assert_settings '[o["model"] for o in s["modelPicker"]["options"]] == ["my-own", "gemini-4-hydrogen", "gemini-4-carbon"] and s["modelPicker"]["replaceBuiltInOptions"] is True'
+assert_settings '[o["model"] for o in s["modelPicker"]["options"]] == ["my-own", "opus-hydrogen-4-claude-code", "sonnet-carbon-4-claude-code"] and s["modelPicker"]["replaceBuiltInOptions"] is True'
 write_claude_code_config >/dev/null
-assert_settings '[o["model"] for o in s["modelPicker"]["options"]].count("gemini-4-hydrogen") == 1'
-STUB_DENY="gemini-4-hydrogen gemini-4-neon gemini-4-carbon"
+assert_settings '[o["model"] for o in s["modelPicker"]["options"]].count("opus-hydrogen-4-claude-code") == 1'
+STUB_DENY="opus-hydrogen-4-claude-code sonnet-neon-4-claude-code sonnet-carbon-4-claude-code"
 resolve_google_models >/dev/null 2>&1
 write_claude_code_config >/dev/null
 assert_settings '[o["model"] for o in s["modelPicker"]["options"]] == ["my-own"]'

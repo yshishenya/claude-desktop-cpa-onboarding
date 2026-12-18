@@ -52,14 +52,9 @@ MAIN_MODEL_SPECS=(
   'sonnet-sol-6-2-claude-code=GPT 6.2 Sol=claude-sonnet-5'
   'sonnet-terra-6-1-claude-code=GPT 6.1 Terra=claude-sonnet-5'
   'haiku-luna-6-claude-code=GPT-6 Luna=claude-haiku-5-5'
-)
-
-# Google models for Claude Code only (Claude Desktop drops names with "gemini").
-# Written to modelPicker in ~/.claude/settings.json, and only when the key can use them.
-GOOGLE_MODEL_SPECS=(
-  'gemini-4-hydrogen=Gemini 4 Hydrogen'
-  'gemini-4-neon=Gemini 4 Neon'
-  'gemini-4-carbon=Gemini 4 Carbon'
+  'opus-hydrogen-4-claude-code=Gemini 4 Hydrogen=claude-opus-5-5'
+  'sonnet-neon-4-claude-code=Gemini 4 Neon=claude-sonnet-5'
+  'sonnet-carbon-4-claude-code=Gemini 4 Carbon=claude-sonnet-5'
 )
 
 # Old default aliases that were deleted from the CPA server. An installer that
@@ -1096,6 +1091,9 @@ main_model_source() {
     sonnet-sol-6-2-claude-code) echo "gpt-6.2-sol" ;;
     sonnet-terra-6-1-claude-code) echo "gpt-6.1-terra" ;;
     haiku-luna-6-claude-code) echo "gpt-6-luna" ;;
+    opus-hydrogen-4-claude-code) echo "gemini-4-hydrogen" ;;
+    sonnet-neon-4-claude-code) echo "gemini-4-neon" ;;
+    sonnet-carbon-4-claude-code) echo "gemini-4-carbon" ;;
   esac
 }
 
@@ -1122,7 +1120,7 @@ PY
 explain_skipped_main_models() {
   local ids alias src seen=0
   ids="$(key_model_ids)"
-  warn "GPT-модели не добавлены: у ключа нет доступа к alias основных моделей."
+  warn "Основные модели (GPT, Gemini) не добавлены: у ключа нет доступа к их alias."
   for alias in "$@"; do
     src="$(main_model_source "$alias")"
     if [[ -n "$src" ]] && printf '%s\n' "$ids" | grep -qx "$src"; then
@@ -1170,15 +1168,18 @@ apply_main_models() {
   update_models_file add "${good[@]}"
 }
 
-# Checks which Google models the key can use; write_claude_code_config adds those to
-# the Claude Code model picker and removes the ones the key lost.
+# Checks which Gemini aliases (the Gemini entries of MAIN_MODEL_SPECS) the key can use;
+# write_claude_code_config adds those to the Claude Code model picker (modelPicker) and
+# removes the ones the key lost. Claude Desktop gets them through apply_main_models.
 resolve_google_models() {
   local spec id label ok
   GOOGLE_PICKER="" GOOGLE_ADDED_LABELS="" GOOGLE_SKIPPED_LABELS=""
   log "Проверяю модели Google для Claude Code..."
-  for spec in "${GOOGLE_MODEL_SPECS[@]}"; do
+  for spec in "${MAIN_MODEL_SPECS[@]}"; do
     id="${spec%%=*}"
     label="${spec#*=}"
+    label="${label%%=*}"
+    [[ "$label" == Gemini* ]] || continue
     if probe_model "$id"; then
       ok=1
       GOOGLE_ADDED_LABELS="${GOOGLE_ADDED_LABELS:+$GOOGLE_ADDED_LABELS, }$label"
@@ -2358,10 +2359,10 @@ main() {
   [[ -n "$extra" ]] && log "Доп. модели: $extra"
   if [[ "$WITH_MAIN_MODELS" -eq 1 && "$DO_CONFIGURE" -eq 1 ]]; then
     if [[ -n "$MAIN_ADDED_LABELS" ]]; then
-      log "Модели GPT в списке: $MAIN_ADDED_LABELS"
+      log "Основные модели (GPT, Gemini) в списке: $MAIN_ADDED_LABELS"
     fi
     if [[ -n "$MAIN_SKIPPED_LABELS" ]]; then
-      warn "Модели GPT, которых нет в списке (ключу не выданы): $MAIN_SKIPPED_LABELS"
+      warn "Основные модели (GPT, Gemini), которых нет в списке (ключу не выданы): $MAIN_SKIPPED_LABELS"
       warn "Передайте это администратору CPA и запустите установку ещё раз."
     fi
   fi

@@ -7,13 +7,16 @@
 
 ### Добавлено
 
-- **Модели Google в Claude Code** (macOS и Windows): `gemini-4-hydrogen`,
-  `gemini-4-neon` и `gemini-4-carbon`. Установщик проверяет пробным запросом,
-  какие из них открыты ключу, и добавляет их в `modelPicker` в
-  `~/.claude/settings.json` (команда `/model`, нужен Claude Code 2.1.242 или
-  новее). Свои строки пользователя в `modelPicker` сохраняются, потерянные
-  ключом модели убираются, в конце скрипт пишет, каких моделей нет. В Claude
-  Desktop эти модели не добавляются: он отбрасывает имена с `gemini`.
+- **Модели Google (Gemini 4 Hydrogen, Neon, Carbon)** в Claude Desktop и в
+  Claude Code (macOS и Windows). Это три новых основных модели: alias
+  `opus-hydrogen-4-claude-code`, `sonnet-neon-4-claude-code` и
+  `sonnet-carbon-4-claude-code` (Claude Desktop отбрасывает имена с `gemini`).
+  Alias создаёт и выдаёт ключам `scripts/sync-cpa-main-models.py`. В Claude Desktop
+  они попадают так же, как GPT, и только если ключу выданы. Для Claude Code
+  установщик пробным запросом проверяет доступ и записывает открытые в
+  `modelPicker` в `~/.claude/settings.json` (команда `/model`, нужен Claude Code
+  2.1.242 или новее). Свои строки пользователя в `modelPicker` сохраняются,
+  потерянные ключом модели убираются, в конце скрипт пишет, каких моделей нет.
 
 ### Документация
 

@@ -44,7 +44,7 @@ if (-not $cc.env.ANTHROPIC_AUTH_TOKEN) { throw 'Claude Code has no token' }
 if ($cc.env.ANTHROPIC_DEFAULT_SONNET_MODEL -ne 'claude-sonnet-5-5') { throw 'Claude Code default sonnet model is wrong' }
 
 $picker = @($cc.modelPicker.options | ForEach-Object { $_.model })
-if (($picker -join ',') -ne 'gemini-4-neon') { throw ('Claude Code model picker should list only gemini-4-neon, got: ' + ($picker -join ',')) }
+if (($picker -join ',') -ne 'sonnet-neon-4-claude-code') { throw ('Claude Code model picker should list only sonnet-neon-4-claude-code, got: ' + ($picker -join ',')) }
 
 # What reached the fake CPA. The installer identifies itself with its own
 # User-Agent; every request it sends must carry the right key. Requests from
@@ -56,7 +56,7 @@ if (@($fromInstaller | Where-Object { -not $_.key_ok }).Count -gt 0) { throw 'th
 $fromApp = @($entries | Where-Object { $_.ua -notlike 'claude-desktop-cpa*' })
 Write-Host "requests from the installer: $($fromInstaller.Count); from other clients (the app): $($fromApp.Count)"
 $probed = @($fromInstaller | Where-Object { $_.method -eq 'POST' } | ForEach-Object { $_.model })
-foreach ($alias in 'opus-astra-6-3-claude-code', 'opus-astra-6-2-claude-code', 'sonnet-sol-6-2-claude-code', 'sonnet-terra-6-1-claude-code', 'haiku-luna-6-claude-code', 'claude-haiku-5-5', 'claude-fable-5-2', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon') {
+foreach ($alias in 'opus-astra-6-3-claude-code', 'opus-astra-6-2-claude-code', 'sonnet-sol-6-2-claude-code', 'sonnet-terra-6-1-claude-code', 'haiku-luna-6-claude-code', 'claude-haiku-5-5', 'claude-fable-5-2', 'opus-hydrogen-4-claude-code', 'sonnet-neon-4-claude-code', 'sonnet-carbon-4-claude-code') {
     if ($probed -notcontains $alias) { throw "the installer never probed $alias" }
 }
 
