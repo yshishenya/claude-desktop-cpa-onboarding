@@ -55,6 +55,7 @@ MAIN_MODEL_SPECS=(
   'opus-hydrogen-4-claude-code=Gemini 4 Hydrogen=claude-opus-5-5'
   'sonnet-neon-4-claude-code=Gemini 4 Neon=claude-sonnet-5'
   'sonnet-carbon-4-claude-code=Gemini 4 Carbon=claude-sonnet-5'
+  'haiku-helium-4-claude-code=Gemini 4 Helium=claude-haiku-5-5'
   'haiku-flash-4-1-claude-code=DeepSeek V4.1 Flash=claude-haiku-5-5'
 )
 
@@ -1095,6 +1096,7 @@ main_model_source() {
     opus-hydrogen-4-claude-code) echo "gemini-4-hydrogen" ;;
     sonnet-neon-4-claude-code) echo "gemini-4-neon" ;;
     sonnet-carbon-4-claude-code) echo "gemini-4-carbon" ;;
+    haiku-helium-4-claude-code) echo "gemini-4-helium" ;;
     haiku-flash-4-1-claude-code) echo "opencode-go/deepseek-v4.1-flash" ;;
   esac
 }

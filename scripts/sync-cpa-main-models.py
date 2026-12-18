@@ -87,6 +87,13 @@ MAIN_MODELS = [
         "tier": "sonnet",
         "behaves_as": "claude-sonnet-5",
     },
+    {
+        "alias": "haiku-helium-4-claude-code",
+        "source": "gemini-4-helium",
+        "label": "Gemini 4 Helium",
+        "tier": "haiku",
+        "behaves_as": "claude-haiku-5-5",
+    },
     # DeepSeek V4.1 Flash (OpenCode Go). The alias hides "deepseek" for Claude Desktop.
     {
         "alias": "haiku-flash-4-1-claude-code",
