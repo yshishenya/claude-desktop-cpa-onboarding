@@ -33,12 +33,12 @@ for alias in opus-astra-6-3-claude-code opus-astra-6-2-claude-code sonnet-sol-6-
   grep -q -- "$alias" "$installer" || fail "install.sh does not mention $alias"
   grep -q -- "$alias" "$repo_dir/scripts/sync-cpa-main-models.py" || fail "sync script does not mention $alias"
 done
-# The main models are GPT 6.x and Gemini 4 aliases; no alias name may carry a vendor
-# name (Claude Desktop drops it), and DeepSeek is not a default.
+# The main models are GPT 6.x, Gemini 4 and DeepSeek Flash aliases; no alias name may
+# carry a vendor name (Claude Desktop drops it).
 if sed -n '/^MAIN_MODEL_SPECS=(/,/^)/p' "$installer" | sed -E "s/=.*//" | grep -q -i -E 'deepseek|gemini|gpt'; then
   fail "main model alias names must not contain deepseek, gemini or gpt"
 fi
-for alias in opus-hydrogen-4-claude-code sonnet-neon-4-claude-code sonnet-carbon-4-claude-code; do
+for alias in opus-hydrogen-4-claude-code sonnet-neon-4-claude-code sonnet-carbon-4-claude-code haiku-flash-4-1-claude-code; do
   grep -q -- "$alias" "$installer" || fail "install.sh does not mention $alias"
   grep -q -- "$alias" "$repo_dir/scripts/sync-cpa-main-models.py" || fail "sync script does not mention $alias"
 done

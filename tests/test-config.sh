@@ -299,14 +299,14 @@ resolve_google_models >/dev/null 2>&1
 [[ "$GOOGLE_SKIPPED_LABELS" == "" ]] || fail "a 5xx answer must not drop a Google model (got $GOOGLE_SKIPPED_LABELS)"
 STUB_DENY="sonnet-neon-4-claude-code" STUB_ERR=""
 resolve_google_models >/dev/null 2>&1
-[[ "$GOOGLE_ADDED_LABELS" == "Gemini 4 Hydrogen, Gemini 4 Carbon" ]] || fail "Google models the key can use must be listed (got $GOOGLE_ADDED_LABELS)"
+[[ "$GOOGLE_ADDED_LABELS" == "Gemini 4 Hydrogen, Gemini 4 Carbon, DeepSeek V4.1 Flash" ]] || fail "Google models the key can use must be listed (got $GOOGLE_ADDED_LABELS)"
 [[ "$GOOGLE_SKIPPED_LABELS" == "Gemini 4 Neon" ]] || fail "a refused Google model must be reported (got $GOOGLE_SKIPPED_LABELS)"
 printf '{"modelPicker":{"options":[{"model":"my-own","label":"Mine"}],"replaceBuiltInOptions":true}}' > "$settings"
 write_claude_code_config >/dev/null
-assert_settings '[o["model"] for o in s["modelPicker"]["options"]] == ["my-own", "opus-hydrogen-4-claude-code", "sonnet-carbon-4-claude-code"] and s["modelPicker"]["replaceBuiltInOptions"] is True'
+assert_settings '[o["model"] for o in s["modelPicker"]["options"]] == ["my-own", "opus-hydrogen-4-claude-code", "sonnet-carbon-4-claude-code", "haiku-flash-4-1-claude-code"] and s["modelPicker"]["replaceBuiltInOptions"] is True'
 write_claude_code_config >/dev/null
 assert_settings '[o["model"] for o in s["modelPicker"]["options"]].count("opus-hydrogen-4-claude-code") == 1'
-STUB_DENY="opus-hydrogen-4-claude-code sonnet-neon-4-claude-code sonnet-carbon-4-claude-code"
+STUB_DENY="opus-hydrogen-4-claude-code sonnet-neon-4-claude-code sonnet-carbon-4-claude-code haiku-flash-4-1-claude-code"
 resolve_google_models >/dev/null 2>&1
 write_claude_code_config >/dev/null
 assert_settings '[o["model"] for o in s["modelPicker"]["options"]] == ["my-own"]'
