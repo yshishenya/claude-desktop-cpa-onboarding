@@ -291,9 +291,13 @@ curl() {
   for a in "$@"; do case "$prev" in -o) out="$a" ;; --data-binary) data="${a#@}" ;; esac; prev="$a"; done
   model="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["model"])' "$data")"
   printf '{"type":"message"}' > "$out"
-  case " $STUB_DENY " in *" $model "*) printf '401' ;; *) printf '200' ;; esac
+  case " $STUB_DENY " in *" $model "*) printf '401' ;; *) case " $STUB_ERR " in *" $model "*) printf '503' ;; *) printf '200' ;; esac ;; esac
 }
-STUB_DENY="sonnet-neon-4-claude-code"
+# A server error is not a refusal: the model stays in the list.
+STUB_DENY="" STUB_ERR="sonnet-neon-4-claude-code"
+resolve_google_models >/dev/null 2>&1
+[[ "$GOOGLE_SKIPPED_LABELS" == "" ]] || fail "a 5xx answer must not drop a Google model (got $GOOGLE_SKIPPED_LABELS)"
+STUB_DENY="sonnet-neon-4-claude-code" STUB_ERR=""
 resolve_google_models >/dev/null 2>&1
 [[ "$GOOGLE_ADDED_LABELS" == "Gemini 4 Hydrogen, Gemini 4 Carbon" ]] || fail "Google models the key can use must be listed (got $GOOGLE_ADDED_LABELS)"
 [[ "$GOOGLE_SKIPPED_LABELS" == "Gemini 4 Neon" ]] || fail "a refused Google model must be reported (got $GOOGLE_SKIPPED_LABELS)"

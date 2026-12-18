@@ -1180,7 +1180,7 @@ resolve_google_models() {
     label="${spec#*=}"
     label="${label%%=*}"
     [[ "$label" == Gemini* ]] || continue
-    if probe_model "$id"; then
+    if probe_model "$id" denied; then
       ok=1
       GOOGLE_ADDED_LABELS="${GOOGLE_ADDED_LABELS:+$GOOGLE_ADDED_LABELS, }$label"
       log "  $id: OK"

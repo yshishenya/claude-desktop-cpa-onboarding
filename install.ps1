@@ -1262,7 +1262,7 @@ function Resolve-CpaGoogleModel {
     $script:CpaGoogleSkipped = @()
     Write-CpaLog 'Проверяю модели Google для Claude Code...'
     foreach ($g in (Get-CpaGoogleModel)) {
-        $ok = [bool](Test-CpaModelAccess $g.name)
+        $ok = [bool](Test-CpaModelAccess $g.name -DenyOnly)
         $script:CpaGoogleOk[$g.name] = $ok
         if ($ok) {
             $script:CpaGoogleAdded += $g.label
