@@ -7,7 +7,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-$expectedModels = 'claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5,sonnet-sol-6-2-claude-code,haiku-luna-6-claude-code'
+$expectedModels = 'claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5,sonnet-sol-6-2-claude-code,haiku-luna-6-claude-code,sonnet-neon-4-claude-code'
 
 $base = Join-Path $env:LOCALAPPDATA 'Claude-3p'
 $packaged = Join-Path $env:LOCALAPPDATA 'Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\Claude-3p'
