@@ -21,10 +21,13 @@
     already point at the same CPA host.
   - Works in Windows PowerShell 5.1 and PowerShell 7. Safe for `irm | iex`:
     it never calls `exit` in that case, so the user's window stays open.
-  - Encoding: this file is UTF-8 WITHOUT a BOM. `irm` decodes it correctly
-    (GitHub serves charset=utf-8), while a BOM would reach `iex` as a stray
-    character and break parsing. Windows PowerShell 5.1 reads a BOM-less
-    file in the ANSI code page, so a downloaded copy must be run as:
+  - Encoding: this file is UTF-8 WITHOUT a BOM, because a BOM would reach `iex`
+    as a stray character and break parsing. Do NOT load it with `irm`: GitHub
+    serves release assets as application/octet-stream without a charset, and
+    Windows PowerShell 5.1 then decodes the text as Latin-1 (mojibake). Download
+    the bytes and decode them as UTF-8 (see the commands below).
+    Windows PowerShell 5.1 also reads a BOM-less file in the ANSI code page,
+    so a downloaded copy must be run as:
       & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1)))
 #>
 [CmdletBinding()]
@@ -174,10 +177,10 @@ function Show-CpaUsage {
 claude-desktop-cpa — установка/обновление Claude Desktop на Windows и настройка CPA.
 
 Запуск одной командой (PowerShell):
-  irm https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.ps1 | iex
+  iex ([Text.Encoding]::UTF8.GetString((New-Object Net.WebClient).DownloadData('https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.ps1')))
 
 Запуск с параметрами без скачивания файла:
-  & ([scriptblock]::Create((irm <адрес install.ps1>))) -Check
+  & ([scriptblock]::Create(([Text.Encoding]::UTF8.GetString((New-Object Net.WebClient).DownloadData('<адрес install.ps1>'))))) -Check
 
 Запуск скачанной копии (так PowerShell правильно прочитает русский текст):
   & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check

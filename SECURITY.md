@@ -33,7 +33,7 @@
    На Windows (PowerShell):
 
    ```powershell
-   & ([scriptblock]::Create((irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1))) -ConfigureOnly -AskKey
+   & ([scriptblock]::Create(([Text.Encoding]::UTF8.GetString((New-Object Net.WebClient).DownloadData('https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1'))))) -ConfigureOnly -AskKey
    ```
 
 4. Если старый ключ записан также в настройках Claude Code

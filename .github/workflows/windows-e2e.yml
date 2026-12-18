@@ -104,9 +104,18 @@ jobs:
           RAW_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.event.pull_request.head.sha }}/install.ps1
         run: |
           $local = & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 ./install.ps1))) -Help 6>&1 | Out-String
-          $remote = & ([scriptblock]::Create((Invoke-RestMethod $env:RAW_URL))) -Help 6>&1 | Out-String
-          if ($local -ne $remote) { Write-Host $remote; throw 'help text differs when loaded through irm (encoding problem?)' }
-          Write-Host 'irm + scriptblock: OK'
+          $remote = & ([scriptblock]::Create([Text.Encoding]::UTF8.GetString((New-Object Net.WebClient).DownloadData($env:RAW_URL)))) -Help 6>&1 | Out-String
+          if ($local -ne $remote) { Write-Host $remote; throw 'help text differs when loaded the way README says (encoding problem?)' }
+          Write-Host 'WebClient + scriptblock: OK'
+
+      - name: Release asset keeps Russian text (README download form)
+        if: github.event_name == 'pull_request'
+        run: |
+          # Release assets are served without a charset; plain irm would turn Russian into mojibake on 5.1.
+          $url = 'https://github.com/${{ github.repository }}/releases/latest/download/install.ps1'
+          $text = [Text.Encoding]::UTF8.GetString((New-Object Net.WebClient).DownloadData($url))
+          if ($text -notmatch '[\u0410-\u044F]{5}') { throw 'Russian text from the release asset is garbled' }
+          Write-Host 'release asset decoded as UTF-8: OK'
 
       - name: Collect logs
         if: always()

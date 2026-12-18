@@ -56,7 +56,7 @@
 и нажмите <kbd>Enter</kbd>:
 
 ```powershell
-irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1 | iex
+iex ([Text.Encoding]::UTF8.GetString((New-Object Net.WebClient).DownloadData('https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1')))
 ```
 
 ### Шаг 3. Введите ключ
@@ -246,7 +246,7 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 Пример (Windows), только вкладка Code:
 
 ```powershell
-& ([scriptblock]::Create((irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1))) -CodeOnly
+& ([scriptblock]::Create(([Text.Encoding]::UTF8.GetString((New-Object Net.WebClient).DownloadData('https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1'))))) -CodeOnly
 ```
 
 ## Если что-то пошло не так
@@ -309,10 +309,10 @@ try { $r = (Invoke-WebRequest https://cpa.2brain.pro/v1/models -Headers @{ 'x-ap
 
 ```powershell
 # проверить, всё ли настроено (ничего не меняет)
-& ([scriptblock]::Create((irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1))) -Check
+& ([scriptblock]::Create(([Text.Encoding]::UTF8.GetString((New-Object Net.WebClient).DownloadData('https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1'))))) -Check
 
 # ввести новый ключ
-& ([scriptblock]::Create((irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1))) -ConfigureOnly -AskKey
+& ([scriptblock]::Create(([Text.Encoding]::UTF8.GetString((New-Object Net.WebClient).DownloadData('https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1'))))) -ConfigureOnly -AskKey
 ```
 
 **macOS** (Терминал):
@@ -452,9 +452,9 @@ Mac: `~/.config/claude-desktop-cpa`), ключей в файле нет. Баз�
 
 ```powershell
 # Windows: посмотреть, добавить, убрать
-& ([scriptblock]::Create((irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1))) -ListModels
-& ([scriptblock]::Create((irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1))) -AddModel 'claude-opus-4-8=Opus 4.8' -ConfigureOnly
-& ([scriptblock]::Create((irm https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1))) -RemoveModel claude-opus-4-8 -ConfigureOnly
+& ([scriptblock]::Create(([Text.Encoding]::UTF8.GetString((New-Object Net.WebClient).DownloadData('https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1'))))) -ListModels
+& ([scriptblock]::Create(([Text.Encoding]::UTF8.GetString((New-Object Net.WebClient).DownloadData('https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1'))))) -AddModel 'claude-opus-4-8=Opus 4.8' -ConfigureOnly
+& ([scriptblock]::Create(([Text.Encoding]::UTF8.GetString((New-Object Net.WebClient).DownloadData('https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/latest/download/install.ps1'))))) -RemoveModel claude-opus-4-8 -ConfigureOnly
 ```
 
 ```bash
@@ -613,8 +613,11 @@ Hydrogen, Neon, Carbon, Helium и DeepSeek V4.1 Flash, таблица выше):
   трогается. Папка настроек —
   `%LOCALAPPDATA%\Claude-3p`; на Windows 10 с MSIX может быть в
   `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\Claude-3p`.
-- **Кодировка:** `install.ps1` сохранён в UTF-8 без BOM, чтобы работал
-  `irm | iex`. Скачанную копию запускайте так:
+- **Кодировка:** `install.ps1` сохранён в UTF-8 без BOM. Команды запуска
+  скачивают файл как байты и читают их как UTF-8: обычный `irm` в Windows
+  PowerShell 5.1 читает файл из выпуска (его отдают без указания кодировки) как
+  Latin-1, и русский текст превращается в «кракозябры». Скачанную копию
+  запускайте так:
   `& ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1)))`.
 
 </details>
