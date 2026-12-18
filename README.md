@@ -150,6 +150,7 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 | Haiku 5.5 | Быстрые и простые задачи. |
 | Fable 5.2 | Дополнительная модель. Появляется, только если администратор открыл её вашему ключу. |
 | GPT 6.3 Astra, GPT 6.2 Astra, GPT 6.2 Sol, GPT 6.1 Terra, GPT-6 Luna | Модели GPT. Бывают недоступны или отвечают с задержкой. Если видите «перегружено» или «лимит», выберите модель Claude. |
+| Gemini 4 Hydrogen, Gemini 4 Neon, Gemini 4 Carbon | Модели Google. Есть и в Claude Desktop, и в Claude Code (команда `/model`). Появляются, только если администратор открыл их вашему ключу. |
 
 ## Новые модели появляются сами
 
@@ -203,6 +204,9 @@ Claude Desktop показывает только те модели, что за�
   убирает. Подробности: [«Новые модели появляются сами»](#новые-модели-появляются-сами).
 - Записал настройки Claude Code в терминале. Ваши прежние настройки в этом
   файле сохранены, а копия файла лежит рядом (`settings.json.bak-cpa-…`).
+- Проверил, какие модели Google (Gemini 4 Hydrogen, Neon, Carbon) открыты вашему
+  ключу, и добавил их в список моделей Claude Desktop и в `/model` в Claude Code.
+  В конце скрипт пишет, каких моделей нет и что сказать администратору.
 - Записал только те настройки, которые знает ваша версия приложения. Если
   приложение старое, новые настройки пропускаются, чтобы не появлялось окно
   «Configuration may need attention».
@@ -261,6 +265,7 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 | В Code долго идёт загрузка | Это первая докачка компонентов. Подождите несколько минут. |
 | Chat или Cowork просят войти в claude.ai | Работайте во вкладке Code. |
 | В списке нет моделей GPT, хотя установка прошла | Ключу не выданы alias моделей GPT. Claude Desktop не принимает имена с `gpt`, поэтому сырые имена `gpt-6.2-astra` и подобные не помогают. Скрипт выводит, каких alias не хватает. Передайте это администратору: он выдаёт alias через `scripts/sync-cpa-main-models.py`. Потом запустите установку ещё раз. |
+| Нет моделей Google (Gemini) в Claude Desktop или в Claude Code (`/model`) | Ключу не выданы их alias: скрипт пишет об этом в конце. Передайте администратору имена `opus-hydrogen-4-claude-code`, `sonnet-neon-4-claude-code`, `sonnet-carbon-4-claude-code` (он выдаёт их через `scripts/sync-cpa-main-models.py`) и запустите установку ещё раз. Для `/model` нужен Claude Code версии 2.1.242 или новее. |
 | В списке нет какой-то модели Claude | Ключ её не открывает, и скрипт её не добавил. Попросите администратора выдать модель и запустите установку ещё раз. |
 | Модель GPT отвечает ошибкой или долго думает | Выберите модель Claude: GPT на сервере временами перегружен. |
 | Claude Code в терминале не подключается к CPA | Запустите установку ещё раз (без `--no-claude-code`), откройте новое окно терминала и запустите [проверку](#проверка-и-смена-ключа). |
@@ -396,6 +401,9 @@ Fable 5.2): их alias на сервере уже есть, новые не со
 | GPT 6.2 Sol | `sonnet-sol-6-2-claude-code` | `gpt-6.2-sol` |
 | GPT 6.1 Terra | `sonnet-terra-6-1-claude-code` | `gpt-6.1-terra` |
 | GPT-6 Luna | `haiku-luna-6-claude-code` | `gpt-6-luna` |
+| Gemini 4 Hydrogen | `opus-hydrogen-4-claude-code` | `gemini-4-hydrogen` |
+| Gemini 4 Neon | `sonnet-neon-4-claude-code` | `gemini-4-neon` |
+| Gemini 4 Carbon | `sonnet-carbon-4-claude-code` | `gemini-4-carbon` |
 
 Когда в каталоге появится `gpt-6.2-terra`, достаточно сменить модель для Terra
 (поле `source` в скрипте и имя alias).
@@ -558,6 +566,19 @@ curl -fsSL https://github.com/yshishenya/claude-desktop-cpa-onboarding/releases/
 `jq`) строка состояния. Перед правкой делается копия `settings.json.bak-cpa-*`
 (хранятся три последние). Файл, который не читается как JSON, скрипт не
 трогает.
+
+**Модели Google.** Это обычные основные модели установщика (Gemini 4 Hydrogen,
+Neon, Carbon, таблица выше): Claude Desktop получает их так же, как GPT, то есть
+по alias, а имена с `gemini` он отбрасывает. Для Claude Code установщик ещё делает
+пробный запрос `POST /v1/messages` к каждому alias (401, 403 или 404 значит «не
+выдан») и записывает открытые в `modelPicker.options` в `~/.claude/settings.json`
+(Claude Code от 2.1.242). Свои строки пользователя в `modelPicker`, а также его
+`replaceBuiltInOptions`, не трогаются; строки наших моделей, которые ключ
+потерял, убираются. Если `modelPicker` в файле имеет другой вид, скрипт его не
+меняет. Список зашит в установщик; новые модели Google нужно добавить в
+`MAIN_MODEL_SPECS` и `MainModels` и в `scripts/sync-cpa-main-models.py`. Alias
+создаёт и выдаёт тот же скрипт (на сервере общие alias `gemini-4-*` идут через
+провайдер `antigravity`).
 
 **Устройство.** Настройка пишется в профиль режима third-party inference
 (3P): `configLibrary\<uuid>.json`, `configLibrary\_meta.json` и

@@ -52,6 +52,9 @@ MAIN_MODEL_SPECS=(
   'sonnet-sol-6-2-claude-code=GPT 6.2 Sol=claude-sonnet-5'
   'sonnet-terra-6-1-claude-code=GPT 6.1 Terra=claude-sonnet-5'
   'haiku-luna-6-claude-code=GPT-6 Luna=claude-haiku-5-5'
+  'opus-hydrogen-4-claude-code=Gemini 4 Hydrogen=claude-opus-5-5'
+  'sonnet-neon-4-claude-code=Gemini 4 Neon=claude-sonnet-5'
+  'sonnet-carbon-4-claude-code=Gemini 4 Carbon=claude-sonnet-5'
 )
 
 # Old default aliases that were deleted from the CPA server. An installer that
@@ -77,6 +80,9 @@ KEEP_TELEMETRY=0
 DO_CLAUDE_CODE=1
 CLAUDE_CODE_OK=0
 FABLE_OK=0
+GOOGLE_PICKER=""          # lines id=label=1|0 for write_claude_code_config
+GOOGLE_ADDED_LABELS=""
+GOOGLE_SKIPPED_LABELS=""
 MAIN_ADDED_LABELS=""
 MAIN_SKIPPED_LABELS=""
 # Claude models the key can use (1 until a probe shows a definite refusal).
@@ -1085,6 +1091,9 @@ main_model_source() {
     sonnet-sol-6-2-claude-code) echo "gpt-6.2-sol" ;;
     sonnet-terra-6-1-claude-code) echo "gpt-6.1-terra" ;;
     haiku-luna-6-claude-code) echo "gpt-6-luna" ;;
+    opus-hydrogen-4-claude-code) echo "gemini-4-hydrogen" ;;
+    sonnet-neon-4-claude-code) echo "gemini-4-neon" ;;
+    sonnet-carbon-4-claude-code) echo "gemini-4-carbon" ;;
   esac
 }
 
@@ -1111,7 +1120,7 @@ PY
 explain_skipped_main_models() {
   local ids alias src seen=0
   ids="$(key_model_ids)"
-  warn "GPT-модели не добавлены: у ключа нет доступа к alias основных моделей."
+  warn "Основные модели (GPT, Gemini) не добавлены: у ключа нет доступа к их alias."
   for alias in "$@"; do
     src="$(main_model_source "$alias")"
     if [[ -n "$src" ]] && printf '%s\n' "$ids" | grep -qx "$src"; then
@@ -1157,6 +1166,30 @@ apply_main_models() {
     explain_skipped_main_models "${skipped[@]}"
   fi
   update_models_file add "${good[@]}"
+}
+
+# Checks which Gemini aliases (the Gemini entries of MAIN_MODEL_SPECS) the key can use;
+# write_claude_code_config adds those to the Claude Code model picker (modelPicker) and
+# removes the ones the key lost. Claude Desktop gets them through apply_main_models.
+resolve_google_models() {
+  local spec id label ok
+  GOOGLE_PICKER="" GOOGLE_ADDED_LABELS="" GOOGLE_SKIPPED_LABELS=""
+  log "Проверяю модели Google для Claude Code..."
+  for spec in "${MAIN_MODEL_SPECS[@]}"; do
+    id="${spec%%=*}"
+    label="${spec#*=}"
+    label="${label%%=*}"
+    [[ "$label" == Gemini* ]] || continue
+    if probe_model "$id" denied; then
+      ok=1
+      GOOGLE_ADDED_LABELS="${GOOGLE_ADDED_LABELS:+$GOOGLE_ADDED_LABELS, }$label"
+      log "  $id: OK"
+    else
+      ok=0
+      GOOGLE_SKIPPED_LABELS="${GOOGLE_SKIPPED_LABELS:+$GOOGLE_SKIPPED_LABELS, }$label"
+    fi
+    GOOGLE_PICKER="${GOOGLE_PICKER}${id}=${label}=${ok}"$'\n'
+  done
 }
 
 prompt_key() {
@@ -1618,12 +1651,13 @@ write_claude_code_config() {
   printf '%s' "$KEY" > "$keyfile"
   command -v jq >/dev/null 2>&1 && have_jq=1
 
-  python3 - "$CLAUDE_CODE_DIR" "$BASE_URL" "$keyfile" "$FABLE_OK" "$KEEP_TELEMETRY" "$have_jq" "$SONNET_OK" "$OPUS_OK" "$HAIKU_OK" <<'PY'
+  python3 - "$CLAUDE_CODE_DIR" "$BASE_URL" "$keyfile" "$FABLE_OK" "$KEEP_TELEMETRY" "$have_jq" "$SONNET_OK" "$OPUS_OK" "$HAIKU_OK" "$GOOGLE_PICKER" <<'PY'
 import datetime, json, os, shlex, shutil, sys
 
 code_dir, base, keyfile, fable_ok_s, keep_tel_s, have_jq_s = sys.argv[1:7]
 fable_ok, keep_telemetry, have_jq = fable_ok_s == "1", keep_tel_s == "1", have_jq_s == "1"
 sonnet_ok, opus_ok, haiku_ok = (a == "1" for a in sys.argv[7:10])
+google_specs = [l.split("=") for l in sys.argv[10].splitlines() if l.count("=") == 2]
 base = base.rstrip("/")
 key = open(keyfile, encoding="utf-8").read().strip()
 if not key:
@@ -1716,6 +1750,26 @@ for name, effort in (("claude-opus-5-5", "xhigh"), ("claude-sonnet-5-5", "high")
     entry.setdefault("effortLevel", effort)
     settings[name] = entry
 data["modelSettings"] = settings
+
+# Google models: modelPicker (Claude Code 2.1.242+). The user's own rows stay; only the
+# rows for our model ids are added or removed, by access.
+picker = data.get("modelPicker")
+if picker is not None and not (isinstance(picker, dict) and isinstance(picker.get("options", []), list)):
+    notes.append("modelPicker в settings.json имеет другой вид: модели Google не добавлены")
+elif google_specs:
+    picker = picker or {}
+    ours = {mid for mid, _, _ in google_specs}
+    options = [o for o in picker.get("options", []) if not (isinstance(o, dict) and o.get("model") in ours)]
+    options += [{"model": mid, "label": label, "description": "Google через CPA"} for mid, label, ok in google_specs if ok == "1"]
+    if options:
+        picker["options"] = options
+        data["modelPicker"] = picker
+    else:
+        picker.pop("options", None)
+        if picker:
+            data["modelPicker"] = picker
+        else:
+            data.pop("modelPicker", None)
 
 STATUSLINE = r'''#!/bin/bash
 # Строка состояния Claude Code: модель, effort, заполнение контекста, лимит 5 часов.
@@ -2275,6 +2329,7 @@ main() {
     if [[ "$WITH_MAIN_MODELS" -eq 1 ]]; then
       apply_main_models
     fi
+    [[ "$DO_CLAUDE_CODE" -eq 1 ]] && resolve_google_models
     quit_app
     write_config
     # A problem here must not leave Claude Desktop closed and half configured:
@@ -2304,11 +2359,18 @@ main() {
   [[ -n "$extra" ]] && log "Доп. модели: $extra"
   if [[ "$WITH_MAIN_MODELS" -eq 1 && "$DO_CONFIGURE" -eq 1 ]]; then
     if [[ -n "$MAIN_ADDED_LABELS" ]]; then
-      log "Модели GPT в списке: $MAIN_ADDED_LABELS"
+      log "Основные модели (GPT, Gemini) в списке: $MAIN_ADDED_LABELS"
     fi
     if [[ -n "$MAIN_SKIPPED_LABELS" ]]; then
-      warn "Модели GPT, которых нет в списке (ключу не выданы): $MAIN_SKIPPED_LABELS"
+      warn "Основные модели (GPT, Gemini), которых нет в списке (ключу не выданы): $MAIN_SKIPPED_LABELS"
       warn "Передайте это администратору CPA и запустите установку ещё раз."
+    fi
+  fi
+  if [[ "$DO_CONFIGURE" -eq 1 && "$DO_CLAUDE_CODE" -eq 1 ]]; then
+    [[ -n "$GOOGLE_ADDED_LABELS" ]] && log "Модели Google в Claude Code (команда /model): $GOOGLE_ADDED_LABELS"
+    if [[ -n "$GOOGLE_SKIPPED_LABELS" ]]; then
+      warn "Модели Google, которых нет в Claude Code (ключу не выданы): $GOOGLE_SKIPPED_LABELS"
+      warn "Если они нужны, попросите администратора CPA выдать их ключу и запустите установку ещё раз."
     fi
   fi
   log "Открой вкладку Code. Если Chat просит войти в claude.ai, работай во вкладке Code."

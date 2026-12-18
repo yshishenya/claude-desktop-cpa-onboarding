@@ -33,10 +33,15 @@ for alias in opus-astra-6-3-claude-code opus-astra-6-2-claude-code sonnet-sol-6-
   grep -q -- "$alias" "$installer" || fail "install.sh does not mention $alias"
   grep -q -- "$alias" "$repo_dir/scripts/sync-cpa-main-models.py" || fail "sync script does not mention $alias"
 done
-# The main models are GPT 6.x only; DeepSeek and Gemini are no longer defaults.
-if sed -n '/^MAIN_MODEL_SPECS=(/,/^)/p' "$installer" | grep -q -i -E 'deepseek|gemini'; then
-  fail "DeepSeek and Gemini must not be default main models"
+# The main models are GPT 6.x and Gemini 4 aliases; no alias name may carry a vendor
+# name (Claude Desktop drops it), and DeepSeek is not a default.
+if sed -n '/^MAIN_MODEL_SPECS=(/,/^)/p' "$installer" | sed -E "s/=.*//" | grep -q -i -E 'deepseek|gemini|gpt'; then
+  fail "main model alias names must not contain deepseek, gemini or gpt"
 fi
+for alias in opus-hydrogen-4-claude-code sonnet-neon-4-claude-code sonnet-carbon-4-claude-code; do
+  grep -q -- "$alias" "$installer" || fail "install.sh does not mention $alias"
+  grep -q -- "$alias" "$repo_dir/scripts/sync-cpa-main-models.py" || fail "sync script does not mention $alias"
+done
 # The install.sh list, the sync script and the vendor-name filter must agree.
 python3 -I - "$installer" "$repo_dir/scripts/sync-cpa-main-models.py" <<'PY' || fail "main models differ between install.sh and the sync script, or a name is rejected by the filter"
 import re, sys

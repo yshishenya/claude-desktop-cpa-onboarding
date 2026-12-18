@@ -5,6 +5,21 @@
 
 ## [Не выпущено]
 
+## [1.4.0] — 2026-12-18
+
+### Добавлено
+
+- **Модели Google (Gemini 4 Hydrogen, Neon, Carbon)** в Claude Desktop и в
+  Claude Code (macOS и Windows). Это три новых основных модели: alias
+  `opus-hydrogen-4-claude-code`, `sonnet-neon-4-claude-code` и
+  `sonnet-carbon-4-claude-code` (Claude Desktop отбрасывает имена с `gemini`).
+  Alias создаёт и выдаёт ключам `scripts/sync-cpa-main-models.py`. В Claude Desktop
+  они попадают так же, как GPT, и только если ключу выданы. Для Claude Code
+  установщик пробным запросом проверяет доступ и записывает открытые в
+  `modelPicker` в `~/.claude/settings.json` (команда `/model`, нужен Claude Code
+  2.1.242 или новее). Свои строки пользователя в `modelPicker` сохраняются,
+  потерянные ключом модели убираются, в конце скрипт пишет, каких моделей нет.
+
 ### Документация
 
 - В разделе «Для администраторов» описан резерв для DeepSeek: на сервере CPA
@@ -160,7 +175,8 @@
 
 - Первый выпуск: установщик Claude Desktop для macOS с подключением к CPA.
 
-[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.3.0...HEAD
+[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.5...v1.3.0
 [1.2.5]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.3...v1.2.4
