@@ -59,7 +59,7 @@ try {
     Assert-True 'install.ps1 has no BOM (a BOM breaks `irm | iex`)' (-not ($raw[0] -eq 0xEF -and $raw[1] -eq 0xBB -and $raw[2] -eq 0xBF))
 
     $helpText = (& { Show-CpaUsage } 6>&1 | Out-String)
-    foreach ($needle in @('-Check', '-DryRun', '-ConfigureOnly', '-AskKey', '-Yes', '-BaseUrl', '-AddModel', '-RemoveModel', '-ListModels', '-ClaudeOnly', '-CodeOnly', '-WithExtensions', '-NoExtensions', '-KeepTelemetry', '-NoClaudeCode', 'desktopHome', 'claude-fable-5-2', 'CPA_API_KEY', 'irm ', 'scriptblock')) {
+    foreach ($needle in @('-Check', '-DryRun', '-ConfigureOnly', '-AskKey', '-Yes', '-BaseUrl', '-AddModel', '-RemoveModel', '-ListModels', '-ClaudeOnly', '-CodeOnly', '-WithExtensions', '-NoExtensions', '-KeepTelemetry', '-NoClaudeCode', 'desktopHome', 'claude-fable-5-2', 'CPA_API_KEY', 'DownloadData', 'scriptblock')) {
         Assert-True ("help mentions $needle") ($helpText.Contains($needle))
     }
 
