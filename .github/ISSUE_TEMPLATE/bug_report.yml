@@ -60,7 +60,7 @@ body:
       description: |
         Выполните команду и вставьте результат.
         Mac (Терминал): `curl -fsSL https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.sh | bash -s -- --check`
-        Windows (PowerShell): `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.ps1))) -Check`
+        Windows (PowerShell): `& ([scriptblock]::Create(([Text.Encoding]::UTF8.GetString((New-Object Net.WebClient).DownloadData('https://raw.githubusercontent.com/yshishenya/claude-desktop-cpa-onboarding/main/install.ps1'))))) -Check`
       render: text
     validations:
       required: false

@@ -5,6 +5,16 @@
 
 ## [Не выпущено]
 
+## [1.6.1] — 2026-12-19
+
+### Исправлено
+
+- **Windows: «кракозябры» вместо русского текста.** `irm` в Windows PowerShell 5.1
+  читал `install.ps1` из выпуска как Latin-1: GitHub отдаёт файл без указания
+  кодировки. Команды запуска в README, SECURITY и шаблоне обращения теперь
+  скачивают файл как байты и декодируют его как UTF-8. Проверка в CI скачивает
+  файл из последнего выпуска именно так и ищет в нём русский текст.
+
 ## [1.6.0] — 2026-12-18
 
 ### Добавлено
@@ -197,7 +207,8 @@
 
 - Первый выпуск: установщик Claude Desktop для macOS с подключением к CPA.
 
-[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.6.0...HEAD
+[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.3.0...v1.4.0
