@@ -97,7 +97,8 @@ $script:CpaConst = @{
         @{ name = 'haiku-luna-6-claude-code';      label = 'GPT-6 Luna';    behavesAs = 'claude-haiku-5-5' },
         @{ name = 'opus-hydrogen-4-claude-code';   label = 'Gemini 4 Hydrogen'; behavesAs = 'claude-opus-5-5' },
         @{ name = 'sonnet-neon-4-claude-code';     label = 'Gemini 4 Neon';     behavesAs = 'claude-sonnet-5' },
-        @{ name = 'sonnet-carbon-4-claude-code';   label = 'Gemini 4 Carbon';   behavesAs = 'claude-sonnet-5' }
+        @{ name = 'sonnet-carbon-4-claude-code';   label = 'Gemini 4 Carbon';   behavesAs = 'claude-sonnet-5' },
+        @{ name = 'haiku-flash-4-1-claude-code';   label = 'DeepSeek V4.1 Flash'; behavesAs = 'claude-haiku-5-5' }
     )
     CaskUrl       = 'https://formulae.brew.sh/api/cask/claude.json'
     WingetRaw     = 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/a/Anthropic/Claude'
@@ -1248,10 +1249,10 @@ function Resolve-CpaFable {
     }
 }
 
-# The Gemini aliases among the main models. Claude Desktop gets them through Add-CpaMainModel;
+# The Gemini and DeepSeek aliases among the main models. Claude Desktop gets them through Add-CpaMainModel;
 # Claude Code through the modelPicker rows written by Write-CpaClaudeCodeConfig.
 function Get-CpaGoogleModel {
-    return @($script:CpaConst.MainModels | Where-Object { $_.label -like 'Gemini*' })
+    return @($script:CpaConst.MainModels | Where-Object { $_.label -like 'Gemini*' -or $_.label -like 'DeepSeek*' })
 }
 
 # Checks which Gemini aliases the key can use; Write-CpaClaudeCodeConfig adds those to
@@ -1260,7 +1261,7 @@ function Resolve-CpaGoogleModel {
     $script:CpaGoogleOk = @{}
     $script:CpaGoogleAdded = @()
     $script:CpaGoogleSkipped = @()
-    Write-CpaLog 'Проверяю модели Google для Claude Code...'
+    Write-CpaLog 'Проверяю модели Gemini и DeepSeek для Claude Code...'
     foreach ($g in (Get-CpaGoogleModel)) {
         $ok = [bool](Test-CpaModelAccess $g.name -DenyOnly)
         $script:CpaGoogleOk[$g.name] = $ok
@@ -1285,6 +1286,7 @@ function Get-CpaMainModelSource {
         'opus-hydrogen-4-claude-code'  { return 'gemini-4-hydrogen' }
         'sonnet-neon-4-claude-code'    { return 'gemini-4-neon' }
         'sonnet-carbon-4-claude-code'  { return 'gemini-4-carbon' }
+        'haiku-flash-4-1-claude-code'  { return 'opencode-go/deepseek-v4.1-flash' }
         default                        { return '' }
     }
 }
@@ -1298,7 +1300,7 @@ function Write-CpaSkippedMainModelHelp {
     if ($r.Status -eq 200) {
         try { $ids = @((($r.Body | ConvertFrom-Json).data) | ForEach-Object { $_.id }) } catch { $ids = @() }
     }
-    Write-CpaWarn 'Основные модели (GPT, Gemini) не добавлены: у ключа нет доступа к их alias.'
+    Write-CpaWarn 'Не все основные модели (GPT, Gemini, DeepSeek) добавлены: у ключа нет доступа к их alias.'
     foreach ($a in $Alias) {
         $src = Get-CpaMainModelSource $a
         if ($src -and ($ids -contains $src)) {
@@ -1665,14 +1667,14 @@ function Write-CpaClaudeCodeConfig {
         $optionsProp = $null
         if ($picker -is [System.Management.Automation.PSCustomObject]) { $optionsProp = $picker.PSObject.Properties['options'] }
         if ($picker -isnot [System.Management.Automation.PSCustomObject] -or ($optionsProp -and $optionsProp.Value -isnot [array])) {
-            $null = $notes.Add('modelPicker в settings.json имеет другой вид: модели Google не добавлены')
+            $null = $notes.Add('modelPicker в settings.json имеет другой вид: модели Gemini и DeepSeek не добавлены')
         } else {
             $ours = @(Get-CpaGoogleModel | ForEach-Object { $_.name })
             $options = @()
             if ($optionsProp) { $options = @($optionsProp.Value | Where-Object { $ours -notcontains $_.model }) }
             foreach ($g in (Get-CpaGoogleModel)) {
                 if ($script:CpaGoogleOk[$g.name]) {
-                    $options += [pscustomobject][ordered]@{ model = $g.name; label = $g.label; description = 'Google через CPA' }
+                    $options += [pscustomobject][ordered]@{ model = $g.name; label = $g.label; description = $(if ($g.label -like 'Gemini*') { 'Google через CPA' } else { 'DeepSeek через CPA' }) }
                 }
             }
             if ($options.Count -gt 0) {
@@ -2197,16 +2199,16 @@ function Invoke-CpaMain {
         $claudeInList = @($script:CpaConst.ModelSonnet, $script:CpaConst.ModelOpus, $script:CpaConst.ModelHaiku | Where-Object { $script:CpaClaudeOk[$_] })
         Write-CpaLog ('Модели Claude: ' + ($claudeInList -join ' '))
         if ($script:Opt.MainModels) {
-            if ($script:CpaMainAdded.Count -gt 0) { Write-CpaLog ('Основные модели (GPT, Gemini) в списке: ' + ($script:CpaMainAdded -join ', ')) }
+            if ($script:CpaMainAdded.Count -gt 0) { Write-CpaLog ('Основные модели (GPT, Gemini, DeepSeek) в списке: ' + ($script:CpaMainAdded -join ', ')) }
             if ($script:CpaMainSkipped.Count -gt 0) {
-                Write-CpaWarn ('Основные модели (GPT, Gemini), которых нет в списке (ключу не выданы): ' + ($script:CpaMainSkipped -join ', '))
+                Write-CpaWarn ('Основные модели (GPT, Gemini, DeepSeek), которых нет в списке (ключу не выданы): ' + ($script:CpaMainSkipped -join ', '))
                 Write-CpaWarn 'Передайте это администратору CPA и запустите установку ещё раз.'
             }
         }
         if (-not $script:Opt.NoClaudeCode) {
-            if ($script:CpaGoogleAdded.Count -gt 0) { Write-CpaLog ('Модели Google в Claude Code (команда /model): ' + ($script:CpaGoogleAdded -join ', ')) }
+            if ($script:CpaGoogleAdded.Count -gt 0) { Write-CpaLog ('Модели Gemini и DeepSeek в Claude Code (команда /model): ' + ($script:CpaGoogleAdded -join ', ')) }
             if ($script:CpaGoogleSkipped.Count -gt 0) {
-                Write-CpaWarn ('Модели Google, которых нет в Claude Code (ключу не выданы): ' + ($script:CpaGoogleSkipped -join ', '))
+                Write-CpaWarn ('Модели Gemini и DeepSeek, которых нет в Claude Code (ключу не выданы): ' + ($script:CpaGoogleSkipped -join ', '))
                 Write-CpaWarn 'Если они нужны, попросите администратора CPA выдать их ключу и запустите установку ещё раз.'
             }
         }

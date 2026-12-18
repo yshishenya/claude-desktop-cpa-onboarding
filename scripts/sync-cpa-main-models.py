@@ -87,6 +87,14 @@ MAIN_MODELS = [
         "tier": "sonnet",
         "behaves_as": "claude-sonnet-5",
     },
+    # DeepSeek V4.1 Flash (OpenCode Go). The alias hides "deepseek" for Claude Desktop.
+    {
+        "alias": "haiku-flash-4-1-claude-code",
+        "source": "opencode-go/deepseek-v4.1-flash",
+        "label": "DeepSeek V4.1 Flash",
+        "tier": "haiku",
+        "behaves_as": "claude-haiku-5-5",
+    },
 ]
 
 # The base Claude models (Opus, Sonnet, Haiku 5.5 and Fable 5.2). Their global aliases already exist (alias ==

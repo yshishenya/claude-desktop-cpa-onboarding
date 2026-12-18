@@ -55,6 +55,7 @@ MAIN_MODEL_SPECS=(
   'opus-hydrogen-4-claude-code=Gemini 4 Hydrogen=claude-opus-5-5'
   'sonnet-neon-4-claude-code=Gemini 4 Neon=claude-sonnet-5'
   'sonnet-carbon-4-claude-code=Gemini 4 Carbon=claude-sonnet-5'
+  'haiku-flash-4-1-claude-code=DeepSeek V4.1 Flash=claude-haiku-5-5'
 )
 
 # Old default aliases that were deleted from the CPA server. An installer that
@@ -1094,6 +1095,7 @@ main_model_source() {
     opus-hydrogen-4-claude-code) echo "gemini-4-hydrogen" ;;
     sonnet-neon-4-claude-code) echo "gemini-4-neon" ;;
     sonnet-carbon-4-claude-code) echo "gemini-4-carbon" ;;
+    haiku-flash-4-1-claude-code) echo "opencode-go/deepseek-v4.1-flash" ;;
   esac
 }
 
@@ -1120,7 +1122,7 @@ PY
 explain_skipped_main_models() {
   local ids alias src seen=0
   ids="$(key_model_ids)"
-  warn "Основные модели (GPT, Gemini) не добавлены: у ключа нет доступа к их alias."
+  warn "Не все основные модели (GPT, Gemini, DeepSeek) добавлены: у ключа нет доступа к их alias."
   for alias in "$@"; do
     src="$(main_model_source "$alias")"
     if [[ -n "$src" ]] && printf '%s\n' "$ids" | grep -qx "$src"; then
@@ -1174,12 +1176,12 @@ apply_main_models() {
 resolve_google_models() {
   local spec id label ok
   GOOGLE_PICKER="" GOOGLE_ADDED_LABELS="" GOOGLE_SKIPPED_LABELS=""
-  log "Проверяю модели Google для Claude Code..."
+  log "Проверяю модели Gemini и DeepSeek для Claude Code..."
   for spec in "${MAIN_MODEL_SPECS[@]}"; do
     id="${spec%%=*}"
     label="${spec#*=}"
     label="${label%%=*}"
-    [[ "$label" == Gemini* ]] || continue
+    [[ "$label" == Gemini* || "$label" == DeepSeek* ]] || continue
     if probe_model "$id" denied; then
       ok=1
       GOOGLE_ADDED_LABELS="${GOOGLE_ADDED_LABELS:+$GOOGLE_ADDED_LABELS, }$label"
@@ -1755,12 +1757,12 @@ data["modelSettings"] = settings
 # rows for our model ids are added or removed, by access.
 picker = data.get("modelPicker")
 if picker is not None and not (isinstance(picker, dict) and isinstance(picker.get("options", []), list)):
-    notes.append("modelPicker в settings.json имеет другой вид: модели Google не добавлены")
+    notes.append("modelPicker в settings.json имеет другой вид: модели Gemini и DeepSeek не добавлены")
 elif google_specs:
     picker = picker or {}
     ours = {mid for mid, _, _ in google_specs}
     options = [o for o in picker.get("options", []) if not (isinstance(o, dict) and o.get("model") in ours)]
-    options += [{"model": mid, "label": label, "description": "Google через CPA"} for mid, label, ok in google_specs if ok == "1"]
+    options += [{"model": mid, "label": label, "description": ("Google" if label.startswith("Gemini") else "DeepSeek") + " через CPA"} for mid, label, ok in google_specs if ok == "1"]
     if options:
         picker["options"] = options
         data["modelPicker"] = picker
@@ -2359,17 +2361,17 @@ main() {
   [[ -n "$extra" ]] && log "Доп. модели: $extra"
   if [[ "$WITH_MAIN_MODELS" -eq 1 && "$DO_CONFIGURE" -eq 1 ]]; then
     if [[ -n "$MAIN_ADDED_LABELS" ]]; then
-      log "Основные модели (GPT, Gemini) в списке: $MAIN_ADDED_LABELS"
+      log "Основные модели (GPT, Gemini, DeepSeek) в списке: $MAIN_ADDED_LABELS"
     fi
     if [[ -n "$MAIN_SKIPPED_LABELS" ]]; then
-      warn "Основные модели (GPT, Gemini), которых нет в списке (ключу не выданы): $MAIN_SKIPPED_LABELS"
+      warn "Основные модели (GPT, Gemini, DeepSeek), которых нет в списке (ключу не выданы): $MAIN_SKIPPED_LABELS"
       warn "Передайте это администратору CPA и запустите установку ещё раз."
     fi
   fi
   if [[ "$DO_CONFIGURE" -eq 1 && "$DO_CLAUDE_CODE" -eq 1 ]]; then
-    [[ -n "$GOOGLE_ADDED_LABELS" ]] && log "Модели Google в Claude Code (команда /model): $GOOGLE_ADDED_LABELS"
+    [[ -n "$GOOGLE_ADDED_LABELS" ]] && log "Модели Gemini и DeepSeek в Claude Code (команда /model): $GOOGLE_ADDED_LABELS"
     if [[ -n "$GOOGLE_SKIPPED_LABELS" ]]; then
-      warn "Модели Google, которых нет в Claude Code (ключу не выданы): $GOOGLE_SKIPPED_LABELS"
+      warn "Модели Gemini и DeepSeek, которых нет в Claude Code (ключу не выданы): $GOOGLE_SKIPPED_LABELS"
       warn "Если они нужны, попросите администратора CPA выдать их ключу и запустите установку ещё раз."
     fi
   fi

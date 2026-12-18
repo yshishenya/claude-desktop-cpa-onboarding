@@ -5,6 +5,18 @@
 
 ## [Не выпущено]
 
+## [1.5.0] — 2026-12-18
+
+### Добавлено
+
+- **DeepSeek V4.1 Flash** в Claude Desktop и в Claude Code (macOS и Windows): alias
+  `haiku-flash-4-1-claude-code` (в CPA `opencode-go/deepseek-v4.1-flash`).
+  Установщик добавляет модель, только если ключу выдан alias; для Claude Code
+  пробный запрос и запись в `modelPicker` те же, что у Gemini. Alias создаёт и выдаёт
+  `scripts/sync-cpa-main-models.py`. В выводе установщика и в предупреждении о
+  недоступных моделях теперь «GPT, Gemini, DeepSeek», а предупреждение больше не
+  говорит «не добавлены», когда часть моделей всё же добавлена.
+
 ## [1.4.0] — 2026-12-18
 
 ### Добавлено
@@ -175,7 +187,8 @@
 
 - Первый выпуск: установщик Claude Desktop для macOS с подключением к CPA.
 
-[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.4.0...HEAD
+[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.5...v1.3.0
 [1.2.5]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.4...v1.2.5
