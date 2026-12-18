@@ -98,6 +98,7 @@ $script:CpaConst = @{
         @{ name = 'opus-hydrogen-4-claude-code';   label = 'Gemini 4 Hydrogen'; behavesAs = 'claude-opus-5-5' },
         @{ name = 'sonnet-neon-4-claude-code';     label = 'Gemini 4 Neon';     behavesAs = 'claude-sonnet-5' },
         @{ name = 'sonnet-carbon-4-claude-code';   label = 'Gemini 4 Carbon';   behavesAs = 'claude-sonnet-5' },
+        @{ name = 'haiku-helium-4-claude-code';    label = 'Gemini 4 Helium';   behavesAs = 'claude-haiku-5-5' },
         @{ name = 'haiku-flash-4-1-claude-code';   label = 'DeepSeek V4.1 Flash'; behavesAs = 'claude-haiku-5-5' }
     )
     CaskUrl       = 'https://formulae.brew.sh/api/cask/claude.json'
@@ -1286,6 +1287,7 @@ function Get-CpaMainModelSource {
         'opus-hydrogen-4-claude-code'  { return 'gemini-4-hydrogen' }
         'sonnet-neon-4-claude-code'    { return 'gemini-4-neon' }
         'sonnet-carbon-4-claude-code'  { return 'gemini-4-carbon' }
+        'haiku-helium-4-claude-code'   { return 'gemini-4-helium' }
         'haiku-flash-4-1-claude-code'  { return 'opencode-go/deepseek-v4.1-flash' }
         default                        { return '' }
     }

@@ -5,6 +5,16 @@
 
 ## [Не выпущено]
 
+## [1.6.0] — 2026-12-18
+
+### Добавлено
+
+- **Gemini 4 Helium** в Claude Desktop и в Claude Code (macOS и Windows): alias
+  `haiku-helium-4-claude-code` (в CPA `gemini-4-helium`, у провайдера Antigravity
+  это `gemini-helium-high`). Установщик добавляет модель, только если ключу выдан
+  alias; для Claude Code пробный запрос и запись в `modelPicker` те же, что у
+  остальных Gemini. Alias создаёт и выдаёт `scripts/sync-cpa-main-models.py`.
+
 ## [1.5.0] — 2026-12-18
 
 ### Добавлено
@@ -187,7 +197,8 @@
 
 - Первый выпуск: установщик Claude Desktop для macOS с подключением к CPA.
 
-[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.5.0...HEAD
+[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.2.5...v1.3.0

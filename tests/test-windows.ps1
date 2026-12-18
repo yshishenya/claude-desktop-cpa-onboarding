@@ -641,15 +641,15 @@ ManifestType: installer
         }
         Resolve-CpaGoogleModel 6>$null
     }
-    Assert-Equal 'google: the models the key can use are listed' ($script:CpaGoogleAdded -join ',') 'Gemini 4 Hydrogen,Gemini 4 Carbon,DeepSeek V4.1 Flash'
+    Assert-Equal 'google: the models the key can use are listed' ($script:CpaGoogleAdded -join ',') 'Gemini 4 Hydrogen,Gemini 4 Carbon,Gemini 4 Helium,DeepSeek V4.1 Flash'
     Assert-Equal 'google: a refused model is reported' ($script:CpaGoogleSkipped -join ',') 'Gemini 4 Neon'
     Write-TestFile $ccPath '{"modelPicker":{"options":[{"model":"my-own","label":"Mine"}],"replaceBuiltInOptions":true}}'
     Write-CpaClaudeCodeConfig 6>$null
     Write-CpaClaudeCodeConfig 6>$null
     $s = Get-TestSetting
-    Assert-Equal 'google: own rows stay, ours are added once' (@($s.modelPicker.options | ForEach-Object { $_.model }) -join ',') 'my-own,opus-hydrogen-4-claude-code,sonnet-carbon-4-claude-code,haiku-flash-4-1-claude-code'
+    Assert-Equal 'google: own rows stay, ours are added once' (@($s.modelPicker.options | ForEach-Object { $_.model }) -join ',') 'my-own,opus-hydrogen-4-claude-code,sonnet-carbon-4-claude-code,haiku-helium-4-claude-code,haiku-flash-4-1-claude-code'
     Assert-True 'google: replaceBuiltInOptions of the user stays' ($s.modelPicker.replaceBuiltInOptions -eq $true)
-    $script:CpaGoogleOk = @{ 'opus-hydrogen-4-claude-code' = $false; 'sonnet-neon-4-claude-code' = $false; 'sonnet-carbon-4-claude-code' = $false; 'haiku-flash-4-1-claude-code' = $false }
+    $script:CpaGoogleOk = @{ 'opus-hydrogen-4-claude-code' = $false; 'sonnet-neon-4-claude-code' = $false; 'sonnet-carbon-4-claude-code' = $false; 'haiku-helium-4-claude-code' = $false; 'haiku-flash-4-1-claude-code' = $false }
     Write-CpaClaudeCodeConfig 6>$null
     $s = Get-TestSetting
     Assert-Equal 'google: rows the key lost are removed, own rows stay' (@($s.modelPicker.options | ForEach-Object { $_.model }) -join ',') 'my-own'

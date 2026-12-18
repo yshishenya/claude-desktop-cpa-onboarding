@@ -38,7 +38,7 @@ done
 if sed -n '/^MAIN_MODEL_SPECS=(/,/^)/p' "$installer" | sed -E "s/=.*//" | grep -q -i -E 'deepseek|gemini|gpt'; then
   fail "main model alias names must not contain deepseek, gemini or gpt"
 fi
-for alias in opus-hydrogen-4-claude-code sonnet-neon-4-claude-code sonnet-carbon-4-claude-code haiku-flash-4-1-claude-code; do
+for alias in opus-hydrogen-4-claude-code sonnet-neon-4-claude-code sonnet-carbon-4-claude-code haiku-helium-4-claude-code haiku-flash-4-1-claude-code; do
   grep -q -- "$alias" "$installer" || fail "install.sh does not mention $alias"
   grep -q -- "$alias" "$repo_dir/scripts/sync-cpa-main-models.py" || fail "sync script does not mention $alias"
 done
