@@ -632,6 +632,37 @@ ManifestType: installer
     $s = Get-TestSetting
     Assert-True 'claude code: stale Fable entries are removed when access is lost' (-not $s.env.PSObject.Properties['ANTHROPIC_DEFAULT_FABLE_MODEL'] -and -not $s.modelSettings.PSObject.Properties['claude-fable-5-2'] -and -not ((Get-Content -Raw -LiteralPath $ccPath) -match 'claude-fable-5-2'))
 
+    # 6c. Google models: only the ones the key can use; the user's own picker rows stay.
+    & {
+        function Test-CpaModelAccess {
+            param([string]$Model, [switch]$Strict, [switch]$DenyOnly)
+            $null = $Strict, $DenyOnly
+            return ($Model -ne 'gemini-4-neon')
+        }
+        Resolve-CpaGoogleModel 6>$null
+    }
+    Assert-Equal 'google: the models the key can use are listed' ($script:CpaGoogleAdded -join ',') 'Gemini 4 Hydrogen,Gemini 4 Carbon'
+    Assert-Equal 'google: a refused model is reported' ($script:CpaGoogleSkipped -join ',') 'Gemini 4 Neon'
+    Write-TestFile $ccPath '{"modelPicker":{"options":[{"model":"my-own","label":"Mine"}],"replaceBuiltInOptions":true}}'
+    Write-CpaClaudeCodeConfig 6>$null
+    Write-CpaClaudeCodeConfig 6>$null
+    $s = Get-TestSetting
+    Assert-Equal 'google: own rows stay, ours are added once' (@($s.modelPicker.options | ForEach-Object { $_.model }) -join ',') 'my-own,gemini-4-hydrogen,gemini-4-carbon'
+    Assert-True 'google: replaceBuiltInOptions of the user stays' ($s.modelPicker.replaceBuiltInOptions -eq $true)
+    $script:CpaGoogleOk = @{ 'gemini-4-hydrogen' = $false; 'gemini-4-neon' = $false; 'gemini-4-carbon' = $false }
+    Write-CpaClaudeCodeConfig 6>$null
+    $s = Get-TestSetting
+    Assert-Equal 'google: rows the key lost are removed, own rows stay' (@($s.modelPicker.options | ForEach-Object { $_.model }) -join ',') 'my-own'
+    Write-TestFile $ccPath '{}'
+    Write-CpaClaudeCodeConfig 6>$null
+    $s = Get-TestSetting
+    Assert-True 'google: no modelPicker when the key has no Google model' (-not $s.PSObject.Properties['modelPicker'])
+    Write-TestFile $ccPath '{"modelPicker":"odd"}'
+    Write-CpaClaudeCodeConfig 6>$null
+    $s = Get-TestSetting
+    Assert-Equal 'google: an unexpected modelPicker is left alone' $s.modelPicker 'odd'
+    $script:CpaGoogleOk = @{}
+
     # The key never appears in what the installer prints.
     $script:CpaFableOk = $true
     $said = (& { Write-CpaClaudeCodeConfig; Write-CpaConfig } 6>&1 | Out-String)

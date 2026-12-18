@@ -284,6 +284,37 @@ OPUS_OK=0 FABLE_OK=1 write_claude_code_config >/dev/null
 assert_settings 's["fallbackModel"] == ["claude-fable-5-2"] and "claude-opus-5-5" not in s["modelSettings"]'
 SONNET_OK=1 OPUS_OK=1 FABLE_OK=1
 
+# Google models for Claude Code: only the ones the key can use; the user's own picker rows stay.
+# shellcheck disable=SC2329  # the stub is called by probe_model
+curl() {
+  local out="" data="" prev="" a model
+  for a in "$@"; do case "$prev" in -o) out="$a" ;; --data-binary) data="${a#@}" ;; esac; prev="$a"; done
+  model="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["model"])' "$data")"
+  printf '{"type":"message"}' > "$out"
+  case " $STUB_DENY " in *" $model "*) printf '401' ;; *) printf '200' ;; esac
+}
+STUB_DENY="gemini-4-neon"
+resolve_google_models >/dev/null 2>&1
+[[ "$GOOGLE_ADDED_LABELS" == "Gemini 4 Hydrogen, Gemini 4 Carbon" ]] || fail "Google models the key can use must be listed (got $GOOGLE_ADDED_LABELS)"
+[[ "$GOOGLE_SKIPPED_LABELS" == "Gemini 4 Neon" ]] || fail "a refused Google model must be reported (got $GOOGLE_SKIPPED_LABELS)"
+printf '{"modelPicker":{"options":[{"model":"my-own","label":"Mine"}],"replaceBuiltInOptions":true}}' > "$settings"
+write_claude_code_config >/dev/null
+assert_settings '[o["model"] for o in s["modelPicker"]["options"]] == ["my-own", "gemini-4-hydrogen", "gemini-4-carbon"] and s["modelPicker"]["replaceBuiltInOptions"] is True'
+write_claude_code_config >/dev/null
+assert_settings '[o["model"] for o in s["modelPicker"]["options"]].count("gemini-4-hydrogen") == 1'
+STUB_DENY="gemini-4-hydrogen gemini-4-neon gemini-4-carbon"
+resolve_google_models >/dev/null 2>&1
+write_claude_code_config >/dev/null
+assert_settings '[o["model"] for o in s["modelPicker"]["options"]] == ["my-own"]'
+printf '{}' > "$settings"
+write_claude_code_config >/dev/null
+assert_settings '"modelPicker" not in s'
+printf '{"modelPicker":"odd"}' > "$settings"
+write_claude_code_config >/dev/null
+assert_settings 's["modelPicker"] == "odd"'
+GOOGLE_PICKER=""
+unset -f curl
+
 # A key that holds gpt-6.2-astra but not its alias: the installer says why.
 STUB_IDS="gpt-6.2-astra"
 curl() {

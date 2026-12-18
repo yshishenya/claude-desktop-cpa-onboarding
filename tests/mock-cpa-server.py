@@ -18,6 +18,8 @@ CLAUDE = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]
 # Only these two main-model aliases are open to the key; the other two
 # answer 401, so the installer must skip them.
 ALIASES = {"sonnet-sol-6-2-claude-code", "haiku-luna-6-claude-code"}
+# Of the Google models only this one is open to the key.
+GOOGLE = {"gemini-4-neon"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -62,7 +64,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             model = ""
         ok = self._record(model)
-        if ok and (model in CLAUDE or model in ALIASES):
+        if ok and (model in CLAUDE or model in ALIASES or model in GOOGLE):
             return self._send(200, {
                 "id": "msg_ci", "type": "message", "role": "assistant", "model": model,
                 "content": [{"type": "text", "text": "pong"}],

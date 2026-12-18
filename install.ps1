@@ -96,6 +96,13 @@ $script:CpaConst = @{
         @{ name = 'sonnet-terra-6-1-claude-code';  label = 'GPT 6.1 Terra'; behavesAs = 'claude-sonnet-5' },
         @{ name = 'haiku-luna-6-claude-code';      label = 'GPT-6 Luna';    behavesAs = 'claude-haiku-5-5' }
     )
+    # Google models for Claude Code only (Claude Desktop drops names with "gemini").
+    # Keep in sync with GOOGLE_MODEL_SPECS in install.sh.
+    GoogleModels  = @(
+        @{ name = 'gemini-4-hydrogen'; label = 'Gemini 4 Hydrogen' },
+        @{ name = 'gemini-4-neon';     label = 'Gemini 4 Neon' },
+        @{ name = 'gemini-4-carbon';   label = 'Gemini 4 Carbon' }
+    )
     CaskUrl       = 'https://formulae.brew.sh/api/cask/claude.json'
     WingetRaw     = 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/a/Anthropic/Claude'
     WingetApi     = 'https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/a/Anthropic/Claude'
@@ -141,6 +148,10 @@ $script:CpaFableOk = $false
 $script:CpaClaudeOk = @{ 'claude-sonnet-5-5' = $true; 'claude-opus-5-5' = $true; 'claude-haiku-5-5' = $true }
 $script:CpaMainAdded = @()
 $script:CpaMainSkipped = @()
+# Google models the key can use (name -> $true/$false); filled by Resolve-CpaGoogleModel.
+$script:CpaGoogleOk = @{}
+$script:CpaGoogleAdded = @()
+$script:CpaGoogleSkipped = @()
 $script:CpaRebootNeeded = $false
 
 # --- output ------------------------------------------------------------------
@@ -1241,6 +1252,25 @@ function Resolve-CpaFable {
     }
 }
 
+# Checks which Google models the key can use; Write-CpaClaudeCodeConfig adds those to
+# the Claude Code model picker and removes the ones the key lost.
+function Resolve-CpaGoogleModel {
+    $script:CpaGoogleOk = @{}
+    $script:CpaGoogleAdded = @()
+    $script:CpaGoogleSkipped = @()
+    Write-CpaLog 'Проверяю модели Google для Claude Code...'
+    foreach ($g in $script:CpaConst.GoogleModels) {
+        $ok = [bool](Test-CpaModelAccess $g.name)
+        $script:CpaGoogleOk[$g.name] = $ok
+        if ($ok) {
+            $script:CpaGoogleAdded += $g.label
+            Write-CpaLog ('  ' + $g.name + ': OK')
+        } else {
+            $script:CpaGoogleSkipped += $g.label
+        }
+    }
+}
+
 # The model behind a main-model alias (what the key may hold under its own name).
 function Get-CpaMainModelSource {
     param([string]$Alias)
@@ -1620,6 +1650,36 @@ function Write-CpaClaudeCodeConfig {
         }
     }
     Set-CpaProp $data 'modelSettings' $modelSettings
+
+    # Google models: modelPicker (Claude Code 2.1.242+). The user's own rows stay; only the
+    # rows for our model ids are added or removed, by access.
+    if ($script:CpaGoogleOk.Count -gt 0) {
+        $pickerProp = $data.PSObject.Properties['modelPicker']
+        $picker = [pscustomobject]@{}
+        if ($pickerProp) { $picker = $pickerProp.Value }
+        $optionsProp = $null
+        if ($picker -is [System.Management.Automation.PSCustomObject]) { $optionsProp = $picker.PSObject.Properties['options'] }
+        if ($picker -isnot [System.Management.Automation.PSCustomObject] -or ($optionsProp -and $optionsProp.Value -isnot [array])) {
+            $null = $notes.Add('modelPicker в settings.json имеет другой вид: модели Google не добавлены')
+        } else {
+            $ours = @($script:CpaConst.GoogleModels | ForEach-Object { $_.name })
+            $options = @()
+            if ($optionsProp) { $options = @($optionsProp.Value | Where-Object { $ours -notcontains $_.model }) }
+            foreach ($g in $script:CpaConst.GoogleModels) {
+                if ($script:CpaGoogleOk[$g.name]) {
+                    $options += [pscustomobject][ordered]@{ model = $g.name; label = $g.label; description = 'Google через CPA' }
+                }
+            }
+            if ($options.Count -gt 0) {
+                Set-CpaProp $picker 'options' $options
+                Set-CpaProp $data 'modelPicker' $picker
+            } else {
+                if ($optionsProp) { $null = $picker.PSObject.Properties.Remove('options') }
+                if (@($picker.PSObject.Properties).Count -gt 0) { Set-CpaProp $data 'modelPicker' $picker }
+                elseif ($pickerProp) { $null = $data.PSObject.Properties.Remove('modelPicker') }
+            }
+        }
+    }
 
     Write-CpaJsonFile $path $data
 
@@ -2104,6 +2164,7 @@ function Invoke-CpaMain {
         Resolve-CpaClaudeModel
         Resolve-CpaFable
         if ($script:Opt.MainModels) { Add-CpaMainModel }
+        if (-not $script:Opt.NoClaudeCode) { Resolve-CpaGoogleModel }
         Stop-CpaApp
         Write-CpaConfig
         # A problem here must not leave Claude Desktop closed and half configured:
@@ -2135,6 +2196,13 @@ function Invoke-CpaMain {
             if ($script:CpaMainSkipped.Count -gt 0) {
                 Write-CpaWarn ('Модели GPT, которых нет в списке (ключу не выданы): ' + ($script:CpaMainSkipped -join ', '))
                 Write-CpaWarn 'Передайте это администратору CPA и запустите установку ещё раз.'
+            }
+        }
+        if (-not $script:Opt.NoClaudeCode) {
+            if ($script:CpaGoogleAdded.Count -gt 0) { Write-CpaLog ('Модели Google в Claude Code (команда /model): ' + ($script:CpaGoogleAdded -join ', ')) }
+            if ($script:CpaGoogleSkipped.Count -gt 0) {
+                Write-CpaWarn ('Модели Google, которых нет в Claude Code (ключу не выданы): ' + ($script:CpaGoogleSkipped -join ', '))
+                Write-CpaWarn 'Если они нужны, попросите администратора CPA выдать их ключу и запустите установку ещё раз.'
             }
         }
         Write-CpaLog 'Откройте вкладку Code. Если Chat просит войти в claude.ai, работайте во вкладке Code.'
