@@ -74,14 +74,14 @@ $script:CpaConst = @{
     PackageFamily = 'Claude_pzs8sxrjxfjjc'
     ProfileName   = 'CPA'
     ModelHaiku    = 'claude-haiku-5-5'
-    ModelSonnet   = 'claude-sonnet-5-5'
-    ModelOpus     = 'claude-opus-5-5'
+    ModelSonnet   = 'claude-sonnet-5-6'
+    ModelOpus     = 'claude-opus-5-6'
     # Added to the list only when the key can use it (see Resolve-CpaFable).
     FableModel    = @{ name = 'claude-fable-5-2'; label = 'Claude Fable 5.2'; tier = 'fable' }
     ClaudeCodeBackupsKept = 3
     Models        = @(
-        @{ name = 'claude-sonnet-5-5'; label = 'Claude Sonnet 5.5'; tier = 'sonnet' },
-        @{ name = 'claude-opus-5-5';   label = 'Claude Opus 5.5';   tier = 'opus' },
+        @{ name = 'claude-sonnet-5-6'; label = 'Claude Sonnet 5.6'; tier = 'sonnet' },
+        @{ name = 'claude-opus-5-6';   label = 'Claude Opus 5.6';   tier = 'opus' },
         @{ name = 'claude-haiku-5-5';  label = 'Claude Haiku 5.5';  tier = 'haiku' }
     )
     # Old default aliases that were deleted from the CPA server. Every run removes
@@ -93,12 +93,12 @@ $script:CpaConst = @{
     # Main non-Claude models. Keep in sync with MAIN_MODEL_SPECS in install.sh
     # and scripts/sync-cpa-main-models.py (a test checks install.sh).
     MainModels    = @(
-        @{ name = 'opus-astra-6-3-claude-code';    label = 'GPT 6.3 Astra'; behavesAs = 'claude-opus-5-5' },
-        @{ name = 'opus-astra-6-2-claude-code';    label = 'GPT 6.2 Astra'; behavesAs = 'claude-opus-5-5' },
+        @{ name = 'opus-astra-6-3-claude-code';    label = 'GPT 6.3 Astra'; behavesAs = 'claude-opus-5-6' },
+        @{ name = 'opus-astra-6-2-claude-code';    label = 'GPT 6.2 Astra'; behavesAs = 'claude-opus-5-6' },
         @{ name = 'sonnet-sol-6-2-claude-code';    label = 'GPT 6.2 Sol';   behavesAs = 'claude-sonnet-5' },
         @{ name = 'sonnet-terra-6-1-claude-code';  label = 'GPT 6.1 Terra'; behavesAs = 'claude-sonnet-5' },
         @{ name = 'haiku-luna-6-claude-code';      label = 'GPT-6 Luna';    behavesAs = 'claude-haiku-5-5' },
-        @{ name = 'opus-hydrogen-4-claude-code';   label = 'Gemini 4 Hydrogen'; behavesAs = 'claude-opus-5-5' },
+        @{ name = 'opus-hydrogen-4-claude-code';   label = 'Gemini 4 Hydrogen'; behavesAs = 'claude-opus-5-6' },
         @{ name = 'sonnet-neon-4-claude-code';     label = 'Gemini 4 Neon';     behavesAs = 'claude-sonnet-5' },
         @{ name = 'sonnet-carbon-4-claude-code';   label = 'Gemini 4 Carbon';   behavesAs = 'claude-sonnet-5' },
         @{ name = 'haiku-helium-4-claude-code';    label = 'Gemini 4 Helium';   behavesAs = 'claude-haiku-5-5' },
@@ -146,7 +146,7 @@ $script:CpaKeySource = ''
 # Set to $true by Resolve-CpaFable when the key can use claude-fable-5-2.
 $script:CpaFableOk = $false
 # Claude models the key can use (true until a probe shows a definite refusal).
-$script:CpaClaudeOk = @{ 'claude-sonnet-5-5' = $true; 'claude-opus-5-5' = $true; 'claude-haiku-5-5' = $true }
+$script:CpaClaudeOk = @{ 'claude-sonnet-5-6' = $true; 'claude-opus-5-6' = $true; 'claude-haiku-5-5' = $true }
 $script:CpaMainAdded = @()
 $script:CpaMainSkipped = @()
 # Google models the key can use (name -> $true/$false); filled by Resolve-CpaGoogleModel.
@@ -238,7 +238,7 @@ claude-desktop-cpa — установка/обновление Claude Desktop н
 не используются и никуда не отправляются.
 
 Список моделей:
-  - по умолчанию: claude-sonnet-5-5, claude-opus-5-5, claude-haiku-5-5 и
+  - по умолчанию: claude-sonnet-5-6, claude-opus-5-6, claude-haiku-5-5 и
     claude-fable-5-2 (если ключ его открывает);
   - -AddModel добавляет модель в inferenceModels и сохраняет выбор в
     %LOCALAPPDATA%\claude-desktop-cpa\models.json, поэтому повторный запуск
@@ -277,7 +277,7 @@ claude-desktop-cpa — установка/обновление Claude Desktop н
 
 Настройки профиля Claude Desktop (кроме моделей):
   - desktopHome=standard (Chat, анализ файлов, Cowork), с -CodeOnly: off;
-  - модель по умолчанию - первая в списке (Sonnet 5.5), новые сессии всегда
+  - модель по умолчанию - первая в списке (Sonnet 5.6), новые сессии всегда
     начинаются с неё; уровень effort по умолчанию - high;
   - Artifacts с Design, Slides и design systems, Project coordinator;
   - блокировка телеметрии и необязательных сервисов Anthropic;
@@ -1455,7 +1455,7 @@ function Write-CpaConfig {
         $models += [pscustomobject][ordered]@{ name = $fable.name; supports1m = $false; labelOverride = $fable.label; anthropicFamilyTier = $fable.tier }
     }
     # Extra models (-AddModel and the main CPA models). Built-ins stay first, so
-    # Sonnet 5.5 remains the default; extras follow in the order they were added.
+    # Sonnet 5.6 remains the default; extras follow in the order they were added.
     $seen = New-Object 'System.Collections.Generic.HashSet[string]'
     foreach ($m in $models) { $null = $seen.Add([string]$m.name) }
     foreach ($entry in @(Read-CpaModelFile)) {
@@ -1798,10 +1798,10 @@ function Get-CpaSyncProfile {
     return @{ Path = $path; Base = $base; Support = $support }
 }
 
-# "opus-astra-6-3-claude-code" -> "opus-astra-6-3-claude-code=Astra 6.3=claude-opus-5-5"
+# "opus-astra-6-3-claude-code" -> "opus-astra-6-3-claude-code=Astra 6.3=claude-opus-5-6"
 function Get-CpaDerivedModelSpec {
     param([string]$Name)
-    $behaves = @{ opus = 'claude-opus-5-5'; sonnet = 'claude-sonnet-5'; haiku = 'claude-haiku-5-5' }
+    $behaves = @{ opus = 'claude-opus-5-6'; sonnet = 'claude-sonnet-5'; haiku = 'claude-haiku-5-5' }
     $tier = $Name.Split('-')[0]
     $suffix = '-claude-code'
     $middle = $Name.Substring($tier.Length + 1, $Name.Length - $tier.Length - 1 - $suffix.Length).Split('-')
@@ -2068,7 +2068,7 @@ function Invoke-CpaCheck {
     Write-CpaLog '== CPA / 3P config =='
     $state = Get-CpaConfigState
     foreach ($name in $state.Keys) { Write-CpaLog ('{0}: {1}' -f $name, $state[$name]) }
-    if ($state.provider -ne 'gateway' -or $state.base_matches -ne 'yes' -or $state.deploymentMode -ne '3p' -or $state.models -notmatch 'claude-sonnet-5-5') { $ok = $false }
+    if ($state.provider -ne 'gateway' -or $state.base_matches -ne 'yes' -or $state.deploymentMode -ne '3p' -or $state.models -notmatch 'claude-sonnet-5-6') { $ok = $false }
     if ($state.Contains('deprecated_key')) {
         Write-CpaWarn 'В профиле остался устаревший ключ chatTabEnabled: запустите установку ещё раз.'
         $ok = $false

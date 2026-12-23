@@ -35,14 +35,14 @@ MAIN_MODELS = [
         "source": "gpt-6.3-astra",
         "label": "GPT 6.3 Astra",
         "tier": "opus",
-        "behaves_as": "claude-opus-5-5",
+        "behaves_as": "claude-opus-5-6",
     },
     {
         "alias": "opus-astra-6-2-claude-code",
         "source": "gpt-6.2-astra",
         "label": "GPT 6.2 Astra",
         "tier": "opus",
-        "behaves_as": "claude-opus-5-5",
+        "behaves_as": "claude-opus-5-6",
     },
     {
         "alias": "sonnet-sol-6-2-claude-code",
@@ -71,7 +71,7 @@ MAIN_MODELS = [
         "source": "gemini-4-hydrogen",
         "label": "Gemini 4 Hydrogen",
         "tier": "opus",
-        "behaves_as": "claude-opus-5-5",
+        "behaves_as": "claude-opus-5-6",
     },
     {
         "alias": "sonnet-neon-4-claude-code",
@@ -109,8 +109,8 @@ MAIN_MODELS = [
 CLAUDE_MODELS = [
     {"alias": name, "source": name, "label": label, "tier": tier, "behaves_as": name}
     for name, label, tier in (
-        ("claude-opus-5-5", "Claude Opus 5.5", "opus"),
-        ("claude-sonnet-5-5", "Claude Sonnet 5.5", "sonnet"),
+        ("claude-opus-5-6", "Claude Opus 5.6", "opus"),
+        ("claude-sonnet-5-6", "Claude Sonnet 5.6", "sonnet"),
         ("claude-haiku-5-5", "Claude Haiku 5.5", "haiku"),
         ("claude-fable-5-2", "Claude Fable 5.2", "fable"),
     )

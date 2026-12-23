@@ -46,8 +46,8 @@ STATE = {
         route("gpt-6.2-sol", "gpt-6.2-sol"),
         route("gpt-6.1-terra", "gpt-6.1-terra"),
         route("gpt-6-luna", "gpt-6-luna"),
-        route("claude-opus-5-5", "claude-opus-5-5", "anthropic"),
-        route("claude-sonnet-5-5", "claude-sonnet-5-5", "anthropic"),
+        route("claude-opus-5-6", "claude-opus-5-6", "anthropic"),
+        route("claude-sonnet-5-6", "claude-sonnet-5-6", "anthropic"),
         route("claude-haiku-5-5", "claude-haiku-5-5", "anthropic"),
         route("sonnet-6-2-sol-cpa", "gpt-6.2-sol"),  # an older alias that must stay untouched
     ],
@@ -56,11 +56,11 @@ STATE = {
             "id": "k1", "name": "[P4]a.duduts", "enabled": True, "rpm": 60,
             "daily_limit_usd": 5, "weekly_limit_usd": 20, "allow_models_endpoint": True,
             "models": [
-                entry("claude-sonnet-5-5", "claude-sonnet-5-5", "anthropic"),
+                entry("claude-sonnet-5-6", "claude-sonnet-5-6", "anthropic"),
                 entry("claude-haiku-5-5", "claude-haiku-5-5", "anthropic"),
                 entry("sonnet-6-2-sol-cpa", "gpt-6.2-sol"),
             ],
-            "aliases": [{"alias": "claude-sonnet-5-5"}, {"alias": "claude-haiku-5-5"}, {"alias": "sonnet-6-2-sol-cpa"}],
+            "aliases": [{"alias": "claude-sonnet-5-6"}, {"alias": "claude-haiku-5-5"}, {"alias": "sonnet-6-2-sol-cpa"}],
         },
         {
             "id": "k2", "name": "other-user", "enabled": True, "rpm": 0,
@@ -207,7 +207,7 @@ def main():
     for old in names(before["keys"][0]["models"]):
         if old not in have:
             fail("the key lost its old model " + old)
-    for wanted in ("claude-opus-5-5", *new_aliases):
+    for wanted in ("claude-opus-5-6", *new_aliases):
         if wanted not in have:
             fail("the key did not get " + wanted)
         if wanted not in names(k1["aliases"]):
@@ -246,7 +246,7 @@ def main():
     before_revoke = copy.deepcopy(STATE)
     writes = len([c for c in CALLS if c[0] in ("POST", "PATCH")])
 
-    code, out = run(url, "--key-name", "[P4]a.duduts", "--revoke-alias", "claude-opus-5-5", "--apply", backup=backup)
+    code, out = run(url, "--key-name", "[P4]a.duduts", "--revoke-alias", "claude-opus-5-6", "--apply", backup=backup)
     if code == 0 or "управляемый набор" not in out:
         fail("revoking an alias of the managed set must be refused: " + out)
     code, out = run(url, "--all-keys", "--revoke-alias", legacy, "--apply", backup=backup)

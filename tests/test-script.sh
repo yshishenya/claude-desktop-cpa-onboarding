@@ -60,7 +60,7 @@ for name, _label, _behaves in specs:
 sources = {m["alias"]: m["source"] for m in ns["MAIN_MODELS"]}
 assert sources["sonnet-terra-6-1-claude-code"] == "gpt-6.1-terra"
 claude = {m["alias"] for m in ns["CLAUDE_MODELS"]}
-assert claude == {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"}, claude
+assert claude == {"claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"}, claude
 PY
 python3 -I "$repo_dir/tests/test-sync-models.py" || fail "sync script test failed"
 python3 -I "$repo_dir/tests/test-key-labels.py" || fail "key labels sync test failed"

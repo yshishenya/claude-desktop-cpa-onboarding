@@ -7,7 +7,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-$expectedModels = 'claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5,sonnet-sol-6-2-claude-code,haiku-luna-6-claude-code,sonnet-neon-4-claude-code'
+$expectedModels = 'claude-sonnet-5-6,claude-opus-5-6,claude-haiku-5-5,sonnet-sol-6-2-claude-code,haiku-luna-6-claude-code,sonnet-neon-4-claude-code'
 
 $base = Join-Path $env:LOCALAPPDATA 'Claude-3p'
 $packaged = Join-Path $env:LOCALAPPDATA 'Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\Claude-3p'
@@ -41,7 +41,7 @@ if (-not (Test-Path $ccPath)) { throw 'no Claude Code settings.json' }
 $cc = Get-Content -Raw $ccPath | ConvertFrom-Json
 if ($cc.env.ANTHROPIC_BASE_URL -ne 'http://127.0.0.1:8787') { throw 'Claude Code points at the wrong base URL' }
 if (-not $cc.env.ANTHROPIC_AUTH_TOKEN) { throw 'Claude Code has no token' }
-if ($cc.env.ANTHROPIC_DEFAULT_SONNET_MODEL -ne 'claude-sonnet-5-5') { throw 'Claude Code default sonnet model is wrong' }
+if ($cc.env.ANTHROPIC_DEFAULT_SONNET_MODEL -ne 'claude-sonnet-5-6') { throw 'Claude Code default sonnet model is wrong' }
 
 $picker = @($cc.modelPicker.options | ForEach-Object { $_.model })
 if (($picker -join ',') -ne 'sonnet-neon-4-claude-code') { throw ('Claude Code model picker should list only sonnet-neon-4-claude-code, got: ' + ($picker -join ',')) }

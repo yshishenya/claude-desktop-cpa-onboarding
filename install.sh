@@ -36,8 +36,8 @@ readonly LOG_DIR="${HOME}/Library/Logs/Claude-3p"
 readonly PROFILE_NAME="CPA"
 readonly CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/claude-desktop-cpa"
 readonly MODELS_FILE="${CONFIG_DIR}/models.json"
-readonly MODEL_SONNET="claude-sonnet-5-5"
-readonly MODEL_OPUS="claude-opus-5-5"
+readonly MODEL_SONNET="claude-sonnet-5-6"
+readonly MODEL_OPUS="claude-opus-5-6"
 readonly MODEL_HAIKU="claude-haiku-5-5"
 readonly MODEL_FABLE="claude-fable-5-2"
 readonly CLAUDE_CODE_DIR="${HOME}/.claude"
@@ -47,12 +47,12 @@ readonly CLAUDE_CODE_DIR="${HOME}/.claude"
 # gpt/codex/deepseek, because Claude Desktop drops such names. Keep in sync with
 # scripts/sync-cpa-main-models.py.
 MAIN_MODEL_SPECS=(
-  'opus-astra-6-3-claude-code=GPT 6.3 Astra=claude-opus-5-5'
-  'opus-astra-6-2-claude-code=GPT 6.2 Astra=claude-opus-5-5'
+  'opus-astra-6-3-claude-code=GPT 6.3 Astra=claude-opus-5-6'
+  'opus-astra-6-2-claude-code=GPT 6.2 Astra=claude-opus-5-6'
   'sonnet-sol-6-2-claude-code=GPT 6.2 Sol=claude-sonnet-5'
   'sonnet-terra-6-1-claude-code=GPT 6.1 Terra=claude-sonnet-5'
   'haiku-luna-6-claude-code=GPT-6 Luna=claude-haiku-5-5'
-  'opus-hydrogen-4-claude-code=Gemini 4 Hydrogen=claude-opus-5-5'
+  'opus-hydrogen-4-claude-code=Gemini 4 Hydrogen=claude-opus-5-6'
   'sonnet-neon-4-claude-code=Gemini 4 Neon=claude-sonnet-5'
   'sonnet-carbon-4-claude-code=Gemini 4 Carbon=claude-sonnet-5'
   'haiku-helium-4-claude-code=Gemini 4 Helium=claude-haiku-5-5'
@@ -372,7 +372,7 @@ claude-desktop-cpa — установка/обновление Claude Desktop и
 
 Настройки профиля Claude Desktop (кроме моделей):
   - desktopHome=standard (Chat, анализ файлов, Cowork), с --code-only: off;
-  - модель по умолчанию — первая в списке (Sonnet 5.5), новые сессии всегда
+  - модель по умолчанию — первая в списке (Sonnet 5.6), новые сессии всегда
     начинаются с неё; уровень effort по умолчанию — high;
   - Artifacts с Design, Slides и design systems, Project coordinator;
   - блокировка телеметрии и необязательных сервисов Anthropic;
@@ -386,7 +386,7 @@ Claude Code (~/.claude/settings.json):
     и не отправляется в CPA.
 
 Список моделей:
-  - по умолчанию: claude-sonnet-5-5, claude-opus-5-5, claude-haiku-5-5 и
+  - по умолчанию: claude-sonnet-5-6, claude-opus-5-6, claude-haiku-5-5 и
     claude-fable-5-2 (если ключ его открывает);
   - --add-model добавляет модель в inferenceModels и сохраняет выбор в
     ~/.config/claude-desktop-cpa/models.json, поэтому повторный запуск
@@ -1509,8 +1509,8 @@ except Exception:
 # Only the Claude models the key can use; Sonnet stays first when it is there.
 models = [
     m for m, ok in (
-        ({"name": "claude-sonnet-5-5", "supports1m": False, "labelOverride": "Claude Sonnet 5.5", "anthropicFamilyTier": "sonnet"}, sonnet_ok),
-        ({"name": "claude-opus-5-5", "supports1m": False, "labelOverride": "Claude Opus 5.5", "anthropicFamilyTier": "opus"}, opus_ok),
+        ({"name": "claude-sonnet-5-6", "supports1m": False, "labelOverride": "Claude Sonnet 5.6", "anthropicFamilyTier": "sonnet"}, sonnet_ok),
+        ({"name": "claude-opus-5-6", "supports1m": False, "labelOverride": "Claude Opus 5.6", "anthropicFamilyTier": "opus"}, opus_ok),
         ({"name": "claude-haiku-5-5", "supports1m": False, "labelOverride": "Claude Haiku 5.5", "anthropicFamilyTier": "haiku"}, haiku_ok),
     ) if ok
 ]
@@ -1518,7 +1518,7 @@ models = [
 if fable_ok:
     models.append({"name": "claude-fable-5-2", "supports1m": False, "labelOverride": "Claude Fable 5.2", "anthropicFamilyTier": "fable"})
 
-# Extra models added through --add-model. Built-ins stay first, so Sonnet 5.5
+# Extra models added through --add-model. Built-ins stay first, so Sonnet 5.6
 # remains the default model; extras are appended in the order they were added.
 try:
     extra_models = json.load(open(models_file, encoding="utf-8"))
@@ -1707,8 +1707,8 @@ if env.get("ANTHROPIC_MODEL"):
 env.update({
     "ANTHROPIC_BASE_URL": base,
     "ANTHROPIC_AUTH_TOKEN": key,
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-5",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-6",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-6",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-5-5",
     "ANTHROPIC_SMALL_FAST_MODEL": "claude-haiku-5-5",
 })
@@ -1724,10 +1724,10 @@ data["env"] = env
 
 # Default model and fallbacks only name models the key can use.
 data.setdefault("model", "sonnet" if sonnet_ok else ("opus" if opus_ok else "haiku"))
-wanted_fallback = (["claude-opus-5-5"] if opus_ok else []) + (["claude-fable-5-2"] if fable_ok else [])
+wanted_fallback = (["claude-opus-5-6"] if opus_ok else []) + (["claude-fable-5-2"] if fable_ok else [])
 if wanted_fallback:
     data.setdefault("fallbackModel", wanted_fallback)
-lost = {"claude-opus-5-5"} if not opus_ok else set()
+lost = {"claude-opus-5-6"} if not opus_ok else set()
 if not fable_ok:
     lost.add("claude-fable-5-2")
 if lost and isinstance(data.get("fallbackModel"), list) and any(m in lost for m in data["fallbackModel"]):
@@ -1742,8 +1742,8 @@ for k in ("alwaysThinkingEnabled", "showThinkingSummaries", "skipWebFetchPreflig
 settings = data.get("modelSettings")
 if not isinstance(settings, dict):
     settings = {}
-for name, effort in (("claude-opus-5-5", "xhigh"), ("claude-sonnet-5-5", "high"), ("claude-fable-5-2", "xhigh")):
-    if (name == "claude-fable-5-2" and not fable_ok) or (name == "claude-opus-5-5" and not opus_ok):
+for name, effort in (("claude-opus-5-6", "xhigh"), ("claude-sonnet-5-6", "high"), ("claude-fable-5-2", "xhigh")):
+    if (name == "claude-fable-5-2" and not fable_ok) or (name == "claude-opus-5-6" and not opus_ok):
         # Remove only the entry the installer itself wrote (effort and nothing else).
         if settings.get(name) == {"effortLevel": effort}:
             del settings[name]
@@ -2007,7 +2007,7 @@ if not ids:
     sys.exit(3)
 
 CONVENTION = re.compile(r"^(opus|sonnet|haiku)-[a-z0-9]+(-[a-z0-9]+)*-claude-code$")
-BEHAVES = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5", "haiku": "claude-haiku-5-5"}
+BEHAVES = {"opus": "claude-opus-5-6", "sonnet": "claude-sonnet-5", "haiku": "claude-haiku-5-5"}
 known = {s.split("=", 2)[0]: s for s in specs}
 
 def derived(name):

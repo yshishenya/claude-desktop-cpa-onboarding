@@ -69,7 +69,7 @@ support = sys.argv[1]
 meta = json.load(open(os.path.join(support, "configLibrary", "_meta.json"), encoding="utf-8"))
 profile = json.load(open(os.path.join(support, "configLibrary", meta["appliedId"] + ".json"), encoding="utf-8"))
 names = [m["name"] for m in profile["inferenceModels"]]
-assert names[:3] == ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"], names
+assert names[:3] == ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5"], names
 assert names[3:] == [
     "claude-opus-4-8",
     "acme-sonnet-cpa",
@@ -93,7 +93,7 @@ PY
 # Old default aliases that were deleted on the server are removed on every run;
 # other models (also DeepSeek aliases that still exist) stay.
 update_models_file add \
-  'opus-6-2-astra-cpa=GPT 6.2 Astra=claude-opus-5-5' \
+  'opus-6-2-astra-cpa=GPT 6.2 Astra=claude-opus-5-6' \
   'sonnet-6-2-sol-cpa=GPT 6.2 Sol=claude-sonnet-5' \
   'haiku-6-luna-cpa=GPT-6 Luna=claude-haiku-5-5' \
   'sonnet-4-argon-cpa=Gemini 4 Argon=claude-sonnet-5' \

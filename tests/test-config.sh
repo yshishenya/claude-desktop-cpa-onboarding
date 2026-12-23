@@ -50,8 +50,8 @@ CODE_ONLY=0 FABLE_OK=1 WITH_EXTENSIONS=1 KEEP_TELEMETRY=0
 write_config >/dev/null
 assert_profile 'p["desktopHome"] == "standard"'
 assert_profile '"chatTabEnabled" not in p and "coworkTabEnabled" not in p'
-assert_profile 'p["inferenceModels"][0]["name"] == "claude-sonnet-5-5"'
-assert_profile '[m["name"] for m in p["inferenceModels"][:4]] == ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-fable-5-2"]'
+assert_profile 'p["inferenceModels"][0]["name"] == "claude-sonnet-5-6"'
+assert_profile '[m["name"] for m in p["inferenceModels"][:4]] == ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5", "claude-fable-5-2"]'
 assert_profile 'p["inferenceModels"][3]["anthropicFamilyTier"] == "fable"'
 assert_profile 'p["defaultModelEffort"] == "high" and p["alwaysStartWithDefaultModel"] is True'
 assert_profile 'all(p[k] is True for k in ("artifactsEnabled", "artifactsDesignEnabled", "artifactsSlidesEnabled", "artifactsDesignSystemsEnabled", "projectCoordinatorEnabled"))'
@@ -124,9 +124,9 @@ FABLE_OK=1 KEEP_TELEMETRY=0 DO_CLAUDE_CODE=1
 write_claude_code_config >/dev/null
 assert_settings 's["env"]["ANTHROPIC_BASE_URL"] == "https://cpa.example.test"'
 assert_settings 's["env"]["ANTHROPIC_AUTH_TOKEN"] == "cpa-test-key-0123456789"'
-assert_settings 's["env"]["ANTHROPIC_DEFAULT_SONNET_MODEL"] == "claude-sonnet-5-5" and s["env"]["ANTHROPIC_DEFAULT_FABLE_MODEL"] == "claude-fable-5-2"'
-assert_settings 's["model"] == "sonnet" and s["fallbackModel"] == ["claude-opus-5-5", "claude-fable-5-2"]'
-assert_settings 's["modelSettings"]["claude-opus-5-5"]["effortLevel"] == "xhigh" and s["modelSettings"]["claude-sonnet-5-5"]["effortLevel"] == "high"'
+assert_settings 's["env"]["ANTHROPIC_DEFAULT_SONNET_MODEL"] == "claude-sonnet-5-6" and s["env"]["ANTHROPIC_DEFAULT_FABLE_MODEL"] == "claude-fable-5-2"'
+assert_settings 's["model"] == "sonnet" and s["fallbackModel"] == ["claude-opus-5-6", "claude-fable-5-2"]'
+assert_settings 's["modelSettings"]["claude-opus-5-6"]["effortLevel"] == "xhigh" and s["modelSettings"]["claude-sonnet-5-6"]["effortLevel"] == "high"'
 assert_settings 's["env"]["DISABLE_TELEMETRY"] == "1" and s["env"]["API_TIMEOUT_MS"] == "600000"'
 assert_settings 's["skipWebFetchPreflight"] is True'
 perm="$(mode_of "$settings")"
@@ -134,7 +134,7 @@ perm="$(mode_of "$settings")"
 if command -v jq >/dev/null 2>&1; then
   assert_settings 's["statusLine"]["command"].endswith("statusline.sh")'
   [[ -x "$CLAUDE_CODE_DIR/statusline.sh" ]] || fail "statusline.sh must be executable"
-  [[ "$(printf '{"model":{"display_name":"Sonnet 5.5"},"effort":{"level":"high"},"context_window":{"used_percentage":12.4}}' | "$CLAUDE_CODE_DIR/statusline.sh")" == "[Sonnet 5.5 · high] ctx 12%" ]] \
+  [[ "$(printf '{"model":{"display_name":"Sonnet 5.6"},"effort":{"level":"high"},"context_window":{"used_percentage":12.4}}' | "$CLAUDE_CODE_DIR/statusline.sh")" == "[Sonnet 5.6 · high] ctx 12%" ]] \
     || fail "statusline.sh printed an unexpected line"
 fi
 
@@ -155,13 +155,13 @@ cat > "$settings" <<'JSON'
     "ANTHROPIC_API_KEY": "sk-ant-direct-key-must-not-reach-cpa",
     "MY_VAR": "keep"
   },
-  "modelSettings": {"claude-sonnet-5-5": {"effortLevel": "low"}},
+  "modelSettings": {"claude-sonnet-5-6": {"effortLevel": "low"}},
   "statusLine": {"type": "command", "command": "/usr/local/bin/mine.sh"}
 }
 JSON
 write_claude_code_config >/dev/null
 assert_settings 's["model"] == "opus" and s["theme"] == "dark" and s["env"]["MY_VAR"] == "keep"'
-assert_settings 's["modelSettings"]["claude-sonnet-5-5"]["effortLevel"] == "low"'
+assert_settings 's["modelSettings"]["claude-sonnet-5-6"]["effortLevel"] == "low"'
 assert_settings 's["statusLine"]["command"] == "/usr/local/bin/mine.sh"'
 assert_settings 's["env"]["ANTHROPIC_BASE_URL"] == "https://cpa.example.test" and s["env"]["ANTHROPIC_AUTH_TOKEN"] == "cpa-test-key-0123456789"'
 assert_settings '"ANTHROPIC_API_KEY" not in s["env"]'
@@ -220,16 +220,16 @@ curl() {
   model="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["model"])' "$data")"
   case " $STUB_DENY " in *" $model "*) printf '401' ;; *) printf '200' ;; esac
 }
-STUB_DENY="claude-opus-5-5"
+STUB_DENY="claude-opus-5-6"
 resolve_claude_models 2>/dev/null
 [[ "$SONNET_OK$OPUS_OK$HAIKU_OK" == "101" ]] || fail "a key without Opus must not list Opus (got $SONNET_OK$OPUS_OK$HAIKU_OK)"
-STUB_DENY="claude-sonnet-5-5 claude-opus-5-5 claude-haiku-5-5"
+STUB_DENY="claude-sonnet-5-6 claude-opus-5-6 claude-haiku-5-5"
 resolve_claude_models 2>/dev/null
 [[ "$SONNET_OK$OPUS_OK$HAIKU_OK" == "111" ]] || fail "when every model is refused the list must stay as it is"
 curl() { printf '503'; }
-probe_model "claude-opus-5-5" denied || fail "a server error must not remove a model"
+probe_model "claude-opus-5-6" denied || fail "a server error must not remove a model"
 curl() { printf '000'; }
-probe_model "claude-opus-5-5" denied || fail "a network failure must not remove a model"
+probe_model "claude-opus-5-6" denied || fail "a network failure must not remove a model"
 SONNET_OK=1 OPUS_OK=1 HAIKU_OK=1
 
 # Key check: it pings a model the key holds. A valid key without Haiku is not "wrong".
@@ -251,9 +251,9 @@ curl() {
   printf '{"type":"message"}' > "$out"
 }
 tmp_pings="$(mktemp)"
-STUB_DENY="claude-haiku-5-5"; STUB_IDS="claude-sonnet-5-5"
+STUB_DENY="claude-haiku-5-5"; STUB_IDS="claude-sonnet-5-6"
 validate_key "k" >/dev/null 2>&1 || fail "a key without Haiku, but with Sonnet, must pass the key check"
-[[ "$(tail -1 "$tmp_pings")" == "claude-sonnet-5-5" ]] || fail "the key check must ping Sonnet when Haiku is not granted"
+[[ "$(tail -1 "$tmp_pings")" == "claude-sonnet-5-6" ]] || fail "the key check must ping Sonnet when Haiku is not granted"
 STUB_DENY=""; STUB_IDS="haiku-luna-6-claude-code"
 validate_key "k" >/dev/null 2>&1 || fail "a key with only a GPT alias must pass the key check"
 [[ "$(tail -1 "$tmp_pings")" == "haiku-luna-6-claude-code" ]] || fail "the key check must ping the alias the key holds"
@@ -265,23 +265,23 @@ SONNET_OK=1 OPUS_OK=1 HAIKU_OK=1
 # The profile lists only the models the key can use, Sonnet first.
 CODE_ONLY=0 FABLE_OK=0 WITH_EXTENSIONS=0 KEEP_TELEMETRY=0
 OPUS_OK=0 write_config >/dev/null
-assert_profile '[m["name"] for m in p["inferenceModels"]][:2] == ["claude-sonnet-5-5", "claude-haiku-5-5"] and "claude-opus-5-5" not in [m["name"] for m in p["inferenceModels"]]'
+assert_profile '[m["name"] for m in p["inferenceModels"]][:2] == ["claude-sonnet-5-6", "claude-haiku-5-5"] and "claude-opus-5-6" not in [m["name"] for m in p["inferenceModels"]]'
 SONNET_OK=0 OPUS_OK=0 write_config >/dev/null
 assert_profile '[m["name"] for m in p["inferenceModels"]][0] == "claude-haiku-5-5"'
 SONNET_OK=1 OPUS_OK=1 FABLE_OK=1 write_config >/dev/null
-assert_profile '[m["name"] for m in p["inferenceModels"]][:3] == ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]'
+assert_profile '[m["name"] for m in p["inferenceModels"]][:3] == ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5"]'
 
 # Claude Code: default model and fallbacks only name models the key can use.
 printf '{}' > "$settings"
 OPUS_OK=0 FABLE_OK=0 write_claude_code_config >/dev/null
-assert_settings 's["model"] == "sonnet" and "fallbackModel" not in s and "claude-opus-5-5" not in s["modelSettings"]'
+assert_settings 's["model"] == "sonnet" and "fallbackModel" not in s and "claude-opus-5-6" not in s["modelSettings"]'
 printf '{}' > "$settings"
 SONNET_OK=0 OPUS_OK=0 FABLE_OK=0 write_claude_code_config >/dev/null
 assert_settings 's["model"] == "haiku"'
 printf '{}' > "$settings"
 FABLE_OK=1 write_claude_code_config >/dev/null
 OPUS_OK=0 FABLE_OK=1 write_claude_code_config >/dev/null
-assert_settings 's["fallbackModel"] == ["claude-fable-5-2"] and "claude-opus-5-5" not in s["modelSettings"]'
+assert_settings 's["fallbackModel"] == ["claude-fable-5-2"] and "claude-opus-5-6" not in s["modelSettings"]'
 SONNET_OK=1 OPUS_OK=1 FABLE_OK=1
 
 # Google models for Claude Code: only the ones the key can use; the user's own picker rows stay.
