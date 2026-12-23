@@ -5,6 +5,8 @@
 
 ## [Не выпущено]
 
+## [1.6.2] — 2026-12-23
+
 ### Исправлено
 
 - **Windows: «требуются права администратора» (ошибка `0x80073D28`).** Пакет Claude
@@ -215,7 +217,8 @@
 
 - Первый выпуск: установщик Claude Desktop для macOS с подключением к CPA.
 
-[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.6.1...HEAD
+[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.6.2...HEAD
+[1.6.2]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.4.0...v1.5.0
