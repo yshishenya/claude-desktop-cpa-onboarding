@@ -91,19 +91,19 @@ app_version() { echo "19.9903.1"; }
 mkdir -p "$CONFIG_DIR"
 update_models_file add \
   'sonnet-4-5-cpa=DeepSeek V4 Pro=claude-sonnet-5' \
-  'opus-astra-6-2-claude-code=GPT 6.2 Astra=claude-opus-5-5' >/dev/null
+  'opus-astra-6-2-claude-code=GPT 6.2 Astra=claude-opus-5-6' >/dev/null
 SONNET_OK=1 OPUS_OK=1 HAIKU_OK=1 FABLE_OK=0
 write_config >/dev/null
-[[ "$(profile_models)" == "claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5,sonnet-4-5-cpa,opus-astra-6-2-claude-code" ]] \
+[[ "$(profile_models)" == "claude-sonnet-5-6,claude-opus-5-6,claude-haiku-5-5,sonnet-4-5-cpa,opus-astra-6-2-claude-code" ]] \
   || fail "unexpected starting profile: $(profile_models)"
 cp "$(profile_file)" "$fake_home/profile.before"
 
 # --- 1. the key holds 6.3, no longer 6.2, and a new alias nobody listed -------
-set_ids claude-sonnet-5-5 claude-opus-5-5 claude-haiku-5-5 gpt-6.3-astra \
+set_ids claude-sonnet-5-6 claude-opus-5-6 claude-haiku-5-5 gpt-6.3-astra \
   opus-astra-6-3-claude-code sonnet-sol-6-2-claude-code haiku-lumen-7-claude-code
 out="$(sync_models)"
 grep -q 'Список моделей обновлён' <<<"$out" || fail "the sync must say that it changed the list: $out"
-[[ "$(profile_models)" == "claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5,sonnet-4-5-cpa,haiku-lumen-7-claude-code,opus-astra-6-3-claude-code,sonnet-sol-6-2-claude-code" ]] \
+[[ "$(profile_models)" == "claude-sonnet-5-6,claude-opus-5-6,claude-haiku-5-5,sonnet-4-5-cpa,haiku-lumen-7-claude-code,opus-astra-6-3-claude-code,sonnet-sol-6-2-claude-code" ]] \
   || fail "wrong list after the sync: $(profile_models)"
 assert_profile '[m["labelOverride"] for m in p["inferenceModels"] if m["name"] == "sonnet-sol-6-2-claude-code"] == ["GPT 6.2 Sol"]'
 assert_profile '[m["labelOverride"] for m in p["inferenceModels"] if m["name"] == "opus-astra-6-3-claude-code"] == ["GPT 6.3 Astra"]'
@@ -137,7 +137,7 @@ out="$(sync_models)"
 cmp -s "$fake_home/profile.once" "$(profile_file)" || fail "a second sync changed the profile"
 
 # --- 3. Claude is running: nothing is written ----------------------------------
-set_ids claude-sonnet-5-5 claude-opus-5-5 claude-haiku-5-5 opus-astra-6-3-claude-code opus-astra-6-4-claude-code
+set_ids claude-sonnet-5-6 claude-opus-5-6 claude-haiku-5-5 opus-astra-6-3-claude-code opus-astra-6-4-claude-code
 APP_RUNNING=1
 sync_models >/dev/null
 cmp -s "$fake_home/profile.once" "$(profile_file)" || fail "the sync wrote while Claude was running"
@@ -153,7 +153,7 @@ sync_models >/dev/null
 cmp -s "$fake_home/profile.once" "$(profile_file)" || fail "an empty answer must not wipe the list"
 
 # --- 5. --claude-only: nothing is added, revoked aliases still go -------------
-set_ids claude-sonnet-5-5 claude-opus-5-5 claude-haiku-5-5 opus-astra-6-4-claude-code opus-astra-6-3-claude-code
+set_ids claude-sonnet-5-6 claude-opus-5-6 claude-haiku-5-5 opus-astra-6-4-claude-code opus-astra-6-3-claude-code
 WITH_MAIN_MODELS=0 sync_models >/dev/null
 names="$(profile_models)"
 [[ "$names" != *opus-astra-6-4-claude-code* ]] || fail "--claude-only must not add models"
@@ -161,7 +161,7 @@ names="$(profile_models)"
 [[ "$names" == *opus-astra-6-3-claude-code* && "$names" == *sonnet-4-5-cpa* ]] || fail "kept models disappeared: $names"
 
 # --- 6. other fixes: a vendor name is refused without breaking the run --------
-set_ids claude-sonnet-5-5 opus-astra-6-3-claude-code opus-gpt-9-claude-code sonnet-fresh-1-claude-code
+set_ids claude-sonnet-5-6 opus-astra-6-3-claude-code opus-gpt-9-claude-code sonnet-fresh-1-claude-code
 sync_models >/dev/null 2>&1 || fail "one refused name must not fail the sync"
 names="$(profile_models)"
 [[ "$names" != *opus-gpt-9-claude-code* ]] || fail "a name Claude Desktop drops must not be added"
