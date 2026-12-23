@@ -63,6 +63,7 @@ claude = {m["alias"] for m in ns["CLAUDE_MODELS"]}
 assert claude == {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"}, claude
 PY
 python3 -I "$repo_dir/tests/test-sync-models.py" || fail "sync script test failed"
+python3 -I "$repo_dir/tests/test-key-labels.py" || fail "key labels sync test failed"
 grep -q 'APP_TEAM_ID="Q6L2SF6YDW"' "$installer" || fail "Anthropic Team ID check is missing"
 grep -q 'source=Notarized Developer ID' "$installer" || fail "notarization check is missing"
 
