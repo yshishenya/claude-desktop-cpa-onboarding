@@ -445,6 +445,23 @@ python3 scripts/sync-cpa-main-models.py --key-name 'ИМЯ_КЛЮЧА' --revoke-
 безопасно удалять, только когда ни один ключ на него не ссылается: ссылка на
 несуществующий alias однажды выключила Key Policy для всех ключей.
 
+**Где управлять ключами.** Ключи выдают, отключают и удаляют только в панели
+Key Policy. В `access.api-keys` в `config.yaml` ключей нет, планы и маршруты в CPA
+Key Billing не настраивают: он только считает запросы. Но имя ключа он хранит
+отдельной копией (`label`), и без неё в нём видна безымянная строка «Usage
+tracking only». Копию делает `scripts/sync-cpa-key-labels.py`: он берёт имя из
+политик и меняет только подпись в биллинге, больше ничего. На сервере его
+запускает таймер каждые 5 минут (`scripts/cpa-key-labels.service` и
+`cpa-key-labels.timer`, скрипт лежит в `/opt/projects/cliproxyapi/tools/`), так
+что подпись нового ключа появляется сама после его первого реального запроса.
+Бейдж «Usage tracking only» у ключей из политик остаётся: он значит только «ключа
+нет в `config.yaml`». Посмотреть расхождения вручную:
+
+```bash
+python3 scripts/sync-cpa-key-labels.py --management-key-file ФАЙЛ          # показать
+python3 scripts/sync-cpa-key-labels.py --management-key-file ФАЙЛ --apply  # записать
+```
+
 **Свои модели.** Claude Desktop отбрасывает имена с `deepseek`, `gpt`,
 `gemini` и другими чужими названиями, поэтому такую модель публикуют в CPA под
 alias с `claude-` или `sonnet`/`haiku` в имени. Формат: `ID`, `ID=Подпись` или

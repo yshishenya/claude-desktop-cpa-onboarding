@@ -1,0 +1,10 @@
+[Unit]
+Description=Подписи ключей CPA каждые 5 минут
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target
