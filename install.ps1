@@ -715,6 +715,7 @@ function Install-CpaApp {
         }
 
         Initialize-CpaAppx
+        $elevatedInstall = $false
         try {
             Add-AppxPackage -Path $file -ForceApplicationShutdown -ErrorAction Stop
         } catch {
@@ -729,8 +730,13 @@ function Install-CpaApp {
             if (-not (Install-CpaPackageElevated $file)) {
                 Stop-Cpa 'Для установки Claude Desktop нужны права администратора (ошибка 0x80073D28). Закройте это окно, откройте PowerShell через правый щелчок «Запуск от имени администратора» и вставьте команду снова. Если прав администратора нет, попросите помощи у ИТ.'
             }
+            $elevatedInstall = $true
         }
         $installed = Get-CpaMsixPackage
+        if (-not $installed -and $elevatedInstall) {
+            # A different administrator account at the Windows prompt installs the app for that account only.
+            Stop-Cpa 'Claude установился для другой учётной записи (той, чей пароль администратора вы ввели), а не для вашей. Откройте PowerShell из своей учётной записи через «Запуск от имени администратора» (если она в группе администраторов) и вставьте команду снова, либо попросите ИТ установить Claude для вас.'
+        }
         if (-not $installed) { Stop-Cpa 'После установки пакет Claude не найден.' }
         Write-CpaLog ("Claude Desktop установлен: $($installed.Version).")
     } finally {
@@ -745,7 +751,9 @@ function Install-CpaPackageElevated {
     Write-CpaWarn 'Для установки нужны права администратора. Сейчас Windows покажет запрос: нажмите «Да».'
     $command = "Add-AppxPackage -Path '" + $Path.Replace("'", "''") + "' -ForceApplicationShutdown -ErrorAction Stop"
     try {
-        $run = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-Command', ('"' + $command + '"')) -Verb RunAs -Wait -PassThru -ErrorAction Stop
+        # Windows PowerShell 5.1 has Add-AppxPackage built in; PowerShell 7 would need the compatibility layer.
+        $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $run = Start-Process -FilePath $powershell -ArgumentList @('-NoProfile', '-Command', ('"' + $command + '"')) -Verb RunAs -Wait -PassThru -ErrorAction Stop
     } catch {
         Write-CpaWarn ('Установить с правами администратора не удалось: ' + $_.Exception.Message)
         return $false

@@ -306,14 +306,15 @@ ManifestType: installer
         function Start-Process {
             [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-in so no real elevated window opens.')]
             param($FilePath, $ArgumentList, $Verb, [switch]$Wait, [switch]$PassThru, $ErrorAction)
-            $null = $FilePath, $Wait, $PassThru, $ErrorAction
-            $script:elevCall = @{ Verb = $Verb; Args = ($ArgumentList -join ' ') }
+            $null = $Wait, $PassThru, $ErrorAction
+            $script:elevCall = @{ Verb = $Verb; File = $FilePath; Args = ($ArgumentList -join ' ') }
             return [pscustomobject]@{ ExitCode = 0 }
         }
         Install-CpaPackageElevated "C:\Temp\it's here\Claude.msix" 3>$null 6>$null
     })
     Assert-True 'elevated install: exit code 0 is success' ($elevOk -eq $true)
     Assert-Equal 'elevated install: asks Windows for administrator rights' $script:elevCall.Verb 'RunAs'
+    Assert-True 'elevated install: runs Windows PowerShell 5.1, not the current host' ($script:elevCall.File -like '*\WindowsPowerShell\v1.0\powershell.exe')
     Assert-True 'elevated install: the path is quoted and the apostrophe doubled' ($script:elevCall.Args.Contains("'C:\Temp\it''s here\Claude.msix'"))
     $elevBad = (& {
         function Start-Process {
