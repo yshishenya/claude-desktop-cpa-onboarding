@@ -5,6 +5,8 @@
 
 ## [Не выпущено]
 
+## [1.7.0] — 2026-12-23
+
 ### Изменено
 
 - **Claude Opus 5.6 и Sonnet 5.6 вместо 5.5** в Claude Desktop и в Claude Code
@@ -227,6 +229,7 @@
 - Первый выпуск: установщик Claude Desktop для macOS с подключением к CPA.
 
 [Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.6.2...HEAD
+[1.7.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.5.0...v1.6.0
