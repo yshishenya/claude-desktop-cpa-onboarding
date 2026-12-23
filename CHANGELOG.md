@@ -12,6 +12,16 @@
   его запускает systemd-таймер раз в 5 минут. Для администратора, пользователю
   ничего делать не нужно.
 
+## [1.6.2] — 2026-12-23
+
+### Исправлено
+
+- **Windows: «требуются права администратора» (ошибка `0x80073D28`).** Пакет Claude
+  Desktop содержит службу Windows, и у обычного пользователя его регистрация может
+  не пройти. Теперь установщик в этом случае сам повторяет установку с запросом
+  прав администратора (окно Windows, нажать «Да»). Если запрос отклонён или прав
+  нет, он объясняет, что делать. Раньше установка просто обрывалась с текстом ошибки.
+
 ## [1.6.1] — 2026-12-19
 
 ### Исправлено
@@ -214,7 +224,8 @@
 
 - Первый выпуск: установщик Claude Desktop для macOS с подключением к CPA.
 
-[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.6.1...HEAD
+[Не выпущено]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.6.2...HEAD
+[1.6.2]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/yshishenya/claude-desktop-cpa-onboarding/compare/v1.4.0...v1.5.0
