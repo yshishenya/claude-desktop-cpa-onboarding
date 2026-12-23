@@ -178,7 +178,7 @@ ManifestType: installer
     Assert-Equal 'profile base url' $profileData.inferenceGatewayBaseUrl 'https://cpa.2brain.pro'
     Assert-Equal 'profile key' $profileData.inferenceGatewayApiKey 'test-key-1'
     Assert-Equal 'profile auth scheme' $profileData.inferenceGatewayAuthScheme 'x-api-key'
-    Assert-Equal 'profile models' ((@($profileData.inferenceModels) | ForEach-Object { $_.name }) -join ',') 'claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5'
+    Assert-Equal 'profile models' ((@($profileData.inferenceModels) | ForEach-Object { $_.name }) -join ',') 'claude-sonnet-5-6,claude-opus-5-6,claude-haiku-5-5'
     Assert-True 'egress hosts is a JSON array' ($profileText -match '"coworkEgressAllowedHosts":\s*\[\s*"\*"\s*\]')
     Assert-Equal 'desktopHome is standard by default' $profileData.desktopHome 'standard'
     Assert-True 'the deprecated chatTabEnabled is not written' (-not $profileData.PSObject.Properties['chatTabEnabled'])
@@ -226,7 +226,7 @@ ManifestType: installer
     $p = Get-TestProfile
     Assert-Equal 'default: desktopHome is standard' $p.desktopHome 'standard'
     Assert-True 'default: no chatTabEnabled or coworkTabEnabled' (-not ($p.PSObject.Properties['chatTabEnabled'] -or $p.PSObject.Properties['coworkTabEnabled'] -or $p.PSObject.Properties['chatAdvancedFileAnalysisEnabled']))
-    Assert-Equal 'default: model order with Fable' ((@($p.inferenceModels) | ForEach-Object { $_.name }) -join ',') 'claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5,claude-fable-5-2'
+    Assert-Equal 'default: model order with Fable' ((@($p.inferenceModels) | ForEach-Object { $_.name }) -join ',') 'claude-sonnet-5-6,claude-opus-5-6,claude-haiku-5-5,claude-fable-5-2'
     $fableEntry = @($p.inferenceModels)[3]
     Assert-Equal 'default: Fable tier' $fableEntry.anthropicFamilyTier 'fable'
     Assert-Equal 'default: Fable label' $fableEntry.labelOverride 'Claude Fable 5.2'
@@ -407,10 +407,10 @@ ManifestType: installer
     $script:CpaKey = 'test-key-3'
     Write-CpaConfig 6>$null
     $profileData = Get-Content -Raw -LiteralPath $profilePath | ConvertFrom-Json
-    Assert-Equal 'extras follow the three built-ins' ((@($profileData.inferenceModels) | ForEach-Object { $_.name }) -join ',') 'claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5,claude-opus-4-8,acme-sonnet-cpa,opencode-go/claude-sonnet-4-5-cpa'
+    Assert-Equal 'extras follow the three built-ins' ((@($profileData.inferenceModels) | ForEach-Object { $_.name }) -join ',') 'claude-sonnet-5-6,claude-opus-5-6,claude-haiku-5-5,claude-opus-4-8,acme-sonnet-cpa,opencode-go/claude-sonnet-4-5-cpa'
 
     # A hand-edited models.json cannot inject unknown keys, duplicates or nameless entries.
-    Write-TestFile $modelFile '[{"name":"claude-haiku-x","evil":"1","anthropicFamilyTier":"bogus"},{"name":"claude-sonnet-5-5"},{"nope":1},"text"]'
+    Write-TestFile $modelFile '[{"name":"claude-haiku-x","evil":"1","anthropicFamilyTier":"bogus"},{"name":"claude-sonnet-5-6"},{"nope":1},"text"]'
     Write-CpaConfig 6>$null
     $profileData = Get-Content -Raw -LiteralPath $profilePath | ConvertFrom-Json
     $custom = @($profileData.inferenceModels) | Where-Object { $_.name -eq 'claude-haiku-x' }
@@ -428,7 +428,7 @@ ManifestType: installer
 
     # Old default aliases that were deleted on the server are removed; other models stay.
     Remove-Item -LiteralPath $modelFile -Force -ErrorAction SilentlyContinue
-    Update-CpaModelFile -Mode add -Spec 'opus-6-2-astra-cpa=GPT 6.2 Astra=claude-opus-5-5', 'sonnet-6-2-sol-cpa=GPT 6.2 Sol=claude-sonnet-5', 'haiku-6-luna-cpa=GPT-6 Luna=claude-haiku-5-5', 'sonnet-4-argon-cpa=Gemini 4 Argon=claude-sonnet-5', 'sonnet-4-5-cpa=DeepSeek V4 Pro=claude-sonnet-5', 'claude-opus-4-8=Opus 4.8' 6>$null
+    Update-CpaModelFile -Mode add -Spec 'opus-6-2-astra-cpa=GPT 6.2 Astra=claude-opus-5-6', 'sonnet-6-2-sol-cpa=GPT 6.2 Sol=claude-sonnet-5', 'haiku-6-luna-cpa=GPT-6 Luna=claude-haiku-5-5', 'sonnet-4-argon-cpa=Gemini 4 Argon=claude-sonnet-5', 'sonnet-4-5-cpa=DeepSeek V4 Pro=claude-sonnet-5', 'claude-opus-4-8=Opus 4.8' 6>$null
     $said = (& { Remove-CpaLegacyModel } 6>&1 | Out-String)
     Assert-True 'legacy cleanup says what it did' ($said.Trim().Length -gt 0)
     Assert-Equal 'legacy cleanup keeps current models' ((@(Read-CpaModelFile) | ForEach-Object { $_['name'] }) -join ',') 'sonnet-4-5-cpa,claude-opus-4-8'
@@ -441,7 +441,7 @@ ManifestType: installer
         param([string]$Method = 'GET', [string]$Url, [hashtable]$Headers = @{}, [string]$Body = $null, [int]$TimeoutSec = 25)
         $null = $Method, $Headers, $TimeoutSec
         if ($Url.EndsWith('/v1/models')) {
-            return @{ Status = 200; Body = '{"data":[{"id":"claude-sonnet-5-5"},{"id":"Claude-Opus-4-8"},{"id":"gpt-x"}]}' }
+            return @{ Status = 200; Body = '{"data":[{"id":"claude-sonnet-5-6"},{"id":"Claude-Opus-4-8"},{"id":"gpt-x"}]}' }
         }
         $model = ''
         if ($Body) { $model = [string](($Body | ConvertFrom-Json).model) }
@@ -467,21 +467,21 @@ ManifestType: installer
     Assert-True 'deny-only probe: a server error keeps a model' (Test-CpaModelAccess 'm-503' -DenyOnly)
     Assert-True 'deny-only probe: 200 keeps a model' (Test-CpaModelAccess 'm-200' -DenyOnly)
     # A key without Opus: the Claude model probe drops only Opus.
-    $script:stubStatus = @{ 'claude-sonnet-5-5' = 200; 'claude-opus-5-5' = 401; 'claude-haiku-5-5' = 200 }
+    $script:stubStatus = @{ 'claude-sonnet-5-6' = 200; 'claude-opus-5-6' = 401; 'claude-haiku-5-5' = 200 }
     Resolve-CpaClaudeModel 3>$null 6>$null
-    Assert-True 'key without Opus: only Opus is dropped' ($script:CpaClaudeOk['claude-sonnet-5-5'] -and -not $script:CpaClaudeOk['claude-opus-5-5'] -and $script:CpaClaudeOk['claude-haiku-5-5'])
-    $script:stubStatus = @{ 'claude-sonnet-5-5' = 401; 'claude-opus-5-5' = 401; 'claude-haiku-5-5' = 401 }
+    Assert-True 'key without Opus: only Opus is dropped' ($script:CpaClaudeOk['claude-sonnet-5-6'] -and -not $script:CpaClaudeOk['claude-opus-5-6'] -and $script:CpaClaudeOk['claude-haiku-5-5'])
+    $script:stubStatus = @{ 'claude-sonnet-5-6' = 401; 'claude-opus-5-6' = 401; 'claude-haiku-5-5' = 401 }
     Resolve-CpaClaudeModel 3>$null 6>$null
-    Assert-True 'every Claude model refused: the list stays whole' ($script:CpaClaudeOk['claude-sonnet-5-5'] -and $script:CpaClaudeOk['claude-opus-5-5'] -and $script:CpaClaudeOk['claude-haiku-5-5'])
-    $script:CpaClaudeOk = @{ 'claude-sonnet-5-5' = $true; 'claude-opus-5-5' = $true; 'claude-haiku-5-5' = $true }
+    Assert-True 'every Claude model refused: the list stays whole' ($script:CpaClaudeOk['claude-sonnet-5-6'] -and $script:CpaClaudeOk['claude-opus-5-6'] -and $script:CpaClaudeOk['claude-haiku-5-5'])
+    $script:CpaClaudeOk = @{ 'claude-sonnet-5-6' = $true; 'claude-opus-5-6' = $true; 'claude-haiku-5-5' = $true }
     # Key check pings a model the key holds, not always Haiku.
-    Assert-Equal 'ping: Haiku first' (Select-CpaPingModel -Ids @('claude-opus-5-5', 'claude-haiku-5-5')) 'claude-haiku-5-5'
-    Assert-Equal 'ping: Sonnet when no Haiku' (Select-CpaPingModel -Ids @('gpt-6-luna', 'claude-sonnet-5-5')) 'claude-sonnet-5-5'
+    Assert-Equal 'ping: Haiku first' (Select-CpaPingModel -Ids @('claude-opus-5-6', 'claude-haiku-5-5')) 'claude-haiku-5-5'
+    Assert-Equal 'ping: Sonnet when no Haiku' (Select-CpaPingModel -Ids @('gpt-6-luna', 'claude-sonnet-5-6')) 'claude-sonnet-5-6'
     Assert-Equal 'ping: GPT alias only' (Select-CpaPingModel -Ids @('gpt-6-luna', 'haiku-luna-6-claude-code')) 'haiku-luna-6-claude-code'
     Assert-Equal 'ping: first model otherwise' (Select-CpaPingModel -Ids @('gpt-6-luna')) 'gpt-6-luna'
     Assert-True 'ping: empty list gives nothing' ($null -eq (Select-CpaPingModel -Ids @()))
     Assert-Equal 'main model label' $added[0]['labelOverride'] 'GPT 6.3 Astra'
-    Assert-Equal 'main model behavesAs' $added[0]['behavesAs'] 'claude-opus-5-5'
+    Assert-Equal 'main model behavesAs' $added[0]['behavesAs'] 'claude-opus-5-6'
     Assert-Equal 'main model tier follows behavesAs' $added[0]['anthropicFamilyTier'] 'opus'
 
     Remove-Item -LiteralPath $modelFile -Force
@@ -493,7 +493,7 @@ ManifestType: installer
     $script:Opt.Key = ''
     $listing = (Show-CpaModelList 6>&1 | Out-String)
     $env:CPA_API_KEY = $null
-    Assert-True '-ListModels shows Claude models' ($listing.Contains('claude-sonnet-5-5') -and $listing.Contains('Claude-Opus-4-8'))
+    Assert-True '-ListModels shows Claude models' ($listing.Contains('claude-sonnet-5-6') -and $listing.Contains('Claude-Opus-4-8'))
     # This file has no BOM, so it must stay ASCII (Windows PowerShell 5.1 reads it as ANSI).
     Assert-True '-ListModels counts the other models' ($listing -match ': 1\. ')
 
@@ -530,15 +530,15 @@ ManifestType: installer
     $s = Get-TestSetting
     Assert-Equal 'claude code: base url' $s.env.ANTHROPIC_BASE_URL 'https://cpa.example.test'
     Assert-Equal 'claude code: token is the CPA key' $s.env.ANTHROPIC_AUTH_TOKEN $ccKey
-    Assert-Equal 'claude code: sonnet model' $s.env.ANTHROPIC_DEFAULT_SONNET_MODEL 'claude-sonnet-5-5'
-    Assert-Equal 'claude code: opus model' $s.env.ANTHROPIC_DEFAULT_OPUS_MODEL 'claude-opus-5-5'
+    Assert-Equal 'claude code: sonnet model' $s.env.ANTHROPIC_DEFAULT_SONNET_MODEL 'claude-sonnet-5-6'
+    Assert-Equal 'claude code: opus model' $s.env.ANTHROPIC_DEFAULT_OPUS_MODEL 'claude-opus-5-6'
     Assert-Equal 'claude code: haiku model' $s.env.ANTHROPIC_DEFAULT_HAIKU_MODEL 'claude-haiku-5-5'
     Assert-Equal 'claude code: small fast model' $s.env.ANTHROPIC_SMALL_FAST_MODEL 'claude-haiku-5-5'
     Assert-Equal 'claude code: Fable model' $s.env.ANTHROPIC_DEFAULT_FABLE_MODEL 'claude-fable-5-2'
     Assert-Equal 'claude code: default model' $s.model 'sonnet'
-    Assert-Equal 'claude code: fallback models' (@($s.fallbackModel) -join ',') 'claude-opus-5-5,claude-fable-5-2'
-    Assert-Equal 'claude code: opus effort' ($s.modelSettings.'claude-opus-5-5'.effortLevel) 'xhigh'
-    Assert-Equal 'claude code: sonnet effort' ($s.modelSettings.'claude-sonnet-5-5'.effortLevel) 'high'
+    Assert-Equal 'claude code: fallback models' (@($s.fallbackModel) -join ',') 'claude-opus-5-6,claude-fable-5-2'
+    Assert-Equal 'claude code: opus effort' ($s.modelSettings.'claude-opus-5-6'.effortLevel) 'xhigh'
+    Assert-Equal 'claude code: sonnet effort' ($s.modelSettings.'claude-sonnet-5-6'.effortLevel) 'high'
     Assert-Equal 'claude code: Fable effort' ($s.modelSettings.'claude-fable-5-2'.effortLevel) 'xhigh'
     Assert-Equal 'claude code: telemetry off' $s.env.DISABLE_TELEMETRY '1'
     Assert-Equal 'claude code: timeout' $s.env.API_TIMEOUT_MS '600000'
@@ -562,15 +562,15 @@ ManifestType: installer
     Write-TestFile $ccPath ('{"model":"opus","theme":"dark",' +
         '"env":{"ANTHROPIC_BASE_URL":"https://api.anthropic.com","ANTHROPIC_AUTH_TOKEN":"old-token",' +
         '"ANTHROPIC_API_KEY":"sk-ant-direct-key-must-not-reach-cpa","MY_VAR":"keep"},' +
-        '"modelSettings":{"claude-sonnet-5-5":{"effortLevel":"low"}},' +
+        '"modelSettings":{"claude-sonnet-5-6":{"effortLevel":"low"}},' +
         '"statusLine":{"type":"command","command":"C:/tools/mine.cmd"}}')
     $said = (& { Write-CpaClaudeCodeConfig } 6>&1 | Out-String)
     $s = Get-TestSetting
     Assert-Equal 'claude code: the user model stays' $s.model 'opus'
     Assert-Equal 'claude code: unknown settings stay' $s.theme 'dark'
     Assert-Equal 'claude code: unknown env values stay' $s.env.MY_VAR 'keep'
-    Assert-Equal 'claude code: the user effort stays' ($s.modelSettings.'claude-sonnet-5-5'.effortLevel) 'low'
-    Assert-Equal 'claude code: effort is still added where missing' ($s.modelSettings.'claude-opus-5-5'.effortLevel) 'xhigh'
+    Assert-Equal 'claude code: the user effort stays' ($s.modelSettings.'claude-sonnet-5-6'.effortLevel) 'low'
+    Assert-Equal 'claude code: effort is still added where missing' ($s.modelSettings.'claude-opus-5-6'.effortLevel) 'xhigh'
     Assert-Equal 'claude code: the user status line stays' $s.statusLine.command 'C:/tools/mine.cmd'
     Assert-Equal 'claude code: base url is rewritten to CPA' $s.env.ANTHROPIC_BASE_URL 'https://cpa.example.test'
     Assert-Equal 'claude code: token is rewritten to the CPA key' $s.env.ANTHROPIC_AUTH_TOKEN $ccKey
@@ -619,7 +619,7 @@ ManifestType: installer
     Write-CpaClaudeCodeConfig 6>$null
     $s = Get-TestSetting
     Assert-True 'claude code: no Fable model without access' (-not $s.env.PSObject.Properties['ANTHROPIC_DEFAULT_FABLE_MODEL'] -and -not $s.modelSettings.PSObject.Properties['claude-fable-5-2'])
-    Assert-True 'claude code: a single fallback is still a JSON array' ((Get-Content -Raw -LiteralPath $ccPath) -match '"fallbackModel":\s*\[\s*"claude-opus-5-5"\s*\]')
+    Assert-True 'claude code: a single fallback is still a JSON array' ((Get-Content -Raw -LiteralPath $ccPath) -match '"fallbackModel":\s*\[\s*"claude-opus-5-6"\s*\]')
     Assert-True 'claude code: -KeepTelemetry leaves DISABLE_TELEMETRY unset' (-not $s.env.PSObject.Properties['DISABLE_TELEMETRY'])
     $script:Opt.KeepTelemetry = $false
 
@@ -747,15 +747,15 @@ ManifestType: installer
     $script:Opt.MainModels = $true
     $script:Opt.AutoSync = $true
     $script:CpaFableOk = $false
-    $script:CpaClaudeOk = @{ 'claude-sonnet-5-5' = $true; 'claude-opus-5-5' = $true; 'claude-haiku-5-5' = $true }
+    $script:CpaClaudeOk = @{ 'claude-sonnet-5-6' = $true; 'claude-opus-5-6' = $true; 'claude-haiku-5-5' = $true }
     $script:CpaKey = 'sync-key'
-    Update-CpaModelFile -Mode add -Spec 'opus-astra-6-2-claude-code=GPT 6.2 Astra=claude-opus-5-5', 'sonnet-gone-1-claude-code=Gone One=claude-sonnet-5', 'extra-keep=Extra Keep=claude-sonnet-5' 6>$null
+    Update-CpaModelFile -Mode add -Spec 'opus-astra-6-2-claude-code=GPT 6.2 Astra=claude-opus-5-6', 'sonnet-gone-1-claude-code=Gone One=claude-sonnet-5', 'extra-keep=Extra Keep=claude-sonnet-5' 6>$null
     Write-CpaConfig 6>$null
 
     function Get-CpaInstalledApp { return @{ Kind = 'msix'; Version = [version]'1.2.3'; Path = 'C:\fake'; Package = $null } }
     function Get-CpaAppProcess { return @() }
     $script:syncStatus = 200
-    $script:syncBody = '{"data":[{"id":"claude-sonnet-5-5"},{"id":"opus-astra-6-3-claude-code"},{"id":"opus-astra-6-2-claude-code"},{"id":"haiku-lumen-7-claude-code"},{"id":"gpt-6.3-astra"}]}'
+    $script:syncBody = '{"data":[{"id":"claude-sonnet-5-6"},{"id":"opus-astra-6-3-claude-code"},{"id":"opus-astra-6-2-claude-code"},{"id":"haiku-lumen-7-claude-code"},{"id":"gpt-6.3-astra"}]}'
     $script:syncSeenKey = ''
     $script:syncSeenUrl = ''
     function Invoke-CpaHttp {
@@ -776,7 +776,7 @@ ManifestType: installer
     $rc = Invoke-CpaModelSync 6>$null
     Assert-Equal 'sync returns 0' $rc 0
     Assert-Equal 'sync updates models.json: new aliases added, vanished alias removed, other entries kept' (Get-SyncModelFileNameList) 'opus-astra-6-2-claude-code,extra-keep,haiku-lumen-7-claude-code,opus-astra-6-3-claude-code'
-    Assert-Equal 'sync updates the profile list' (Get-SyncProfileNameList) 'claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5,opus-astra-6-2-claude-code,extra-keep,haiku-lumen-7-claude-code,opus-astra-6-3-claude-code'
+    Assert-Equal 'sync updates the profile list' (Get-SyncProfileNameList) 'claude-sonnet-5-6,claude-opus-5-6,claude-haiku-5-5,opus-astra-6-2-claude-code,extra-keep,haiku-lumen-7-claude-code,opus-astra-6-3-claude-code'
     Assert-Equal 'sync asks the address from the profile' $script:syncSeenUrl 'https://cpa.2brain.pro/v1/models'
     Assert-Equal 'sync sends the profile key' $script:syncSeenKey 'sync-key'
     $profileAfter = Read-CpaJson $syncCtx.Path
@@ -798,7 +798,7 @@ ManifestType: installer
     $null = $said
 
     # Claude is running: nothing changes.
-    $script:syncBody = '{"data":[{"id":"claude-sonnet-5-5"},{"id":"opus-astra-6-3-claude-code"},{"id":"opus-astra-6-2-claude-code"},{"id":"haiku-lumen-7-claude-code"},{"id":"sonnet-new-2-claude-code"}]}'
+    $script:syncBody = '{"data":[{"id":"claude-sonnet-5-6"},{"id":"opus-astra-6-3-claude-code"},{"id":"opus-astra-6-2-claude-code"},{"id":"haiku-lumen-7-claude-code"},{"id":"sonnet-new-2-claude-code"}]}'
     function Get-CpaAppProcess { return @('running') }
     $null = Invoke-CpaModelSync 6>$null
     Assert-True 'no change while Claude is running' (-not ((Get-SyncModelFileNameList).Contains('sonnet-new-2')))
