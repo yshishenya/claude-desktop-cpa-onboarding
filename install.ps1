@@ -722,7 +722,13 @@ function Install-CpaApp {
             if ($msg -match '0x80073CFF') {
                 Stop-Cpa 'Windows запрещает устанавливать приложения не из Microsoft Store (ошибка 0x80073CFF). Попросите администратора разрешить установку доверенных приложений и запустите скрипт снова.'
             }
-            Stop-Cpa ('Windows не смогла установить Claude Desktop: ' + $msg)
+            if ($msg -notmatch '0x80073D28') {
+                Stop-Cpa ('Windows не смогла установить Claude Desktop: ' + $msg)
+            }
+            # The package ships a Windows service, so a plain user may not register it: retry elevated.
+            if (-not (Install-CpaPackageElevated $file)) {
+                Stop-Cpa 'Для установки Claude Desktop нужны права администратора (ошибка 0x80073D28). Закройте это окно, откройте PowerShell через правый щелчок «Запуск от имени администратора» и вставьте команду снова. Если прав администратора нет, попросите помощи у ИТ.'
+            }
         }
         $installed = Get-CpaMsixPackage
         if (-not $installed) { Stop-Cpa 'После установки пакет Claude не найден.' }
@@ -730,6 +736,21 @@ function Install-CpaApp {
     } finally {
         Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
     }
+}
+
+# Installs the MSIX in an elevated window (Windows shows its own "Yes/No" prompt).
+# Returns $true when the elevated install exits with 0.
+function Install-CpaPackageElevated {
+    param([Parameter(Mandatory)][string]$Path)
+    Write-CpaWarn 'Для установки нужны права администратора. Сейчас Windows покажет запрос: нажмите «Да».'
+    $command = "Add-AppxPackage -Path '" + $Path.Replace("'", "''") + "' -ForceApplicationShutdown -ErrorAction Stop"
+    try {
+        $run = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-Command', ('"' + $command + '"')) -Verb RunAs -Wait -PassThru -ErrorAction Stop
+    } catch {
+        Write-CpaWarn ('Установить с правами администратора не удалось: ' + $_.Exception.Message)
+        return $false
+    }
+    return ($run.ExitCode -eq 0)
 }
 
 # --- running app ---------------------------------------------------------------

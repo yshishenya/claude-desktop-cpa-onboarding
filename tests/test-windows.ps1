@@ -300,6 +300,42 @@ ManifestType: installer
     } 3>&1 6>&1 | Out-String)
     Assert-True 'vm platform: a failed enable falls back to the manual steps' ((-not $script:CpaRebootNeeded) -and $vmFailed.Contains('BIOS'))
 
+    # --- error 0x80073D28: the package is installed again in an elevated window ---------
+    $script:elevCall = $null
+    $elevOk = (& {
+        function Start-Process {
+            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-in so no real elevated window opens.')]
+            param($FilePath, $ArgumentList, $Verb, [switch]$Wait, [switch]$PassThru, $ErrorAction)
+            $null = $FilePath, $Wait, $PassThru, $ErrorAction
+            $script:elevCall = @{ Verb = $Verb; Args = ($ArgumentList -join ' ') }
+            return [pscustomobject]@{ ExitCode = 0 }
+        }
+        Install-CpaPackageElevated "C:\Temp\it's here\Claude.msix" 3>$null 6>$null
+    })
+    Assert-True 'elevated install: exit code 0 is success' ($elevOk -eq $true)
+    Assert-Equal 'elevated install: asks Windows for administrator rights' $script:elevCall.Verb 'RunAs'
+    Assert-True 'elevated install: the path is quoted and the apostrophe doubled' ($script:elevCall.Args.Contains("'C:\Temp\it''s here\Claude.msix'"))
+    $elevBad = (& {
+        function Start-Process {
+            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-in so no real elevated window opens.')]
+            param($FilePath, $ArgumentList, $Verb, [switch]$Wait, [switch]$PassThru, $ErrorAction)
+            $null = $FilePath, $ArgumentList, $Verb, $Wait, $PassThru, $ErrorAction
+            return [pscustomobject]@{ ExitCode = 1 }
+        }
+        Install-CpaPackageElevated 'C:\x.msix' 3>$null 6>$null
+    })
+    Assert-True 'elevated install: a non-zero exit code is a failure' ($elevBad -eq $false)
+    $elevDeclined = (& {
+        function Start-Process {
+            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-in so no real elevated window opens.')]
+            param($FilePath, $ArgumentList, $Verb, [switch]$Wait, [switch]$PassThru, $ErrorAction)
+            $null = $FilePath, $ArgumentList, $Verb, $Wait, $PassThru, $ErrorAction
+            throw 'The operation was canceled by the user.'
+        }
+        Install-CpaPackageElevated 'C:\x.msix' 3>$null 6>$null
+    })
+    Assert-True 'elevated install: declining the Windows prompt is a failure, not a crash' ($elevDeclined -eq $false)
+
     $vmDeclined = (& {
         function Get-CpaVmPlatformState { return 'disabled' }
         function Confirm-CpaVmPlatformEnable { return $false }
