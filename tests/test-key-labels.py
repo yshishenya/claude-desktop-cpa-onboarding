@@ -31,3 +31,12 @@ assert [(row["scope"], name) for row, name in changes] == [("a", "[P4]a.chernysh
 assert [key["name"] for key in missing] == ["[P4]fresh", "Ambiguous"], missing
 assert [row["scope"] for row in extra] == ["c", "d", "e"], extra
 print("ok")
+
+# Two policy keys share a mask but only one billing row exists: the row is ambiguous for both.
+shared = [
+    {"id": "cdx-1", "name": "Alice", "key_preview": "sk-clb-same…"},
+    {"id": "cdx-2", "name": "Bob", "key_preview": "sk-clb-same…"},
+]
+one_row = [{"scope": "x", "preview": "sk-clb-same…", "label": "Alice", "in_config": False}]
+changes, missing, extra = labels.plan(shared, one_row)
+assert changes == [] and len(missing) == 2, (changes, missing)

@@ -74,10 +74,18 @@ def plan(policy_keys: list[dict], billing_keys: list[dict]) -> tuple[list, list,
     by_mask: dict[str, list[dict]] = {}
     for row in billing_keys:
         by_mask.setdefault(row["preview"], []).append(row)
+    candidates = [
+        (key, [r for mask in billing_previews(key) for r in by_mask.get(mask, [])])
+        for key in policy_keys
+    ]
+    claims: dict[str, int] = {}  # billing scope -> number of policy keys that could own it
+    for _, rows in candidates:
+        for scope in {r["scope"] for r in rows}:
+            claims[scope] = claims.get(scope, 0) + 1
     changes, missing, matched = [], [], set()
-    for key in policy_keys:
-        rows = [r for mask in billing_previews(key) for r in by_mask.get(mask, [])]
-        if len(rows) != 1:  # none yet (no traffic) or ambiguous: do not guess
+    for key, rows in candidates:
+        # none yet (no traffic) or ambiguous in either direction: do not guess
+        if len(rows) != 1 or claims[rows[0]["scope"]] != 1:
             missing.append(key)
             continue
         matched.add(rows[0]["scope"])
