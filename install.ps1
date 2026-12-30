@@ -1,4 +1,4 @@
-﻿<#
+<#
   claude-desktop-cpa (Windows)
 
   Installs or updates Claude Desktop (MSIX) on Windows and configures its
