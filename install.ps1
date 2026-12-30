@@ -1,4 +1,4 @@
-<#
+﻿<#
   claude-desktop-cpa (Windows)
 
   Installs or updates Claude Desktop (MSIX) on Windows and configures its
@@ -86,7 +86,7 @@ $script:CpaConst = @{
     )
     # Old default aliases that were deleted from the CPA server. Every run removes
     # them from models.json, so Claude Desktop does not list models that now answer 401.
-    LegacyAliases = @('opus-6-2-astra-cpa', 'sonnet-6-2-sol-cpa', 'haiku-6-luna-cpa', 'sonnet-4-argon-cpa')
+    LegacyAliases = @('opus-6-2-astra-cpa', 'sonnet-6-2-sol-cpa', 'haiku-6-luna-cpa', 'sonnet-4-argon-cpa', 'opus-hydrogen-4-claude-code')
     ModelTiers    = @('fable', 'mythos', 'opus', 'haiku', 'sonnet')
     ModelKeys     = @('name', 'labelOverride', 'supports1m', 'prefer1m', 'anthropicFamilyTier', 'isFamilyDefault', 'behavesAs', 'maxEffort')
     NonAnthropicRegex = [regex]::new($script:CpaNonAnthropicPattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
@@ -98,7 +98,6 @@ $script:CpaConst = @{
         @{ name = 'sonnet-sol-6-2-claude-code';    label = 'GPT 6.2 Sol';   behavesAs = 'claude-sonnet-5' },
         @{ name = 'sonnet-terra-6-1-claude-code';  label = 'GPT 6.1 Terra'; behavesAs = 'claude-sonnet-5' },
         @{ name = 'haiku-luna-6-claude-code';      label = 'GPT-6 Luna';    behavesAs = 'claude-haiku-5-5' },
-        @{ name = 'opus-hydrogen-4-claude-code';   label = 'Gemini 4 Hydrogen'; behavesAs = 'claude-opus-5-6' },
         @{ name = 'sonnet-neon-4-claude-code';     label = 'Gemini 4 Neon';     behavesAs = 'claude-sonnet-5' },
         @{ name = 'sonnet-carbon-4-claude-code';   label = 'Gemini 4 Carbon';   behavesAs = 'claude-sonnet-5' },
         @{ name = 'haiku-helium-4-claude-code';    label = 'Gemini 4 Helium';   behavesAs = 'claude-haiku-5-5' },
@@ -1316,7 +1315,6 @@ function Get-CpaMainModelSource {
         'sonnet-sol-6-2-claude-code'   { return 'gpt-6.2-sol' }
         'sonnet-terra-6-1-claude-code' { return 'gpt-6.1-terra' }
         'haiku-luna-6-claude-code'     { return 'gpt-6-luna' }
-        'opus-hydrogen-4-claude-code'  { return 'gemini-4-hydrogen' }
         'sonnet-neon-4-claude-code'    { return 'gemini-4-neon' }
         'sonnet-carbon-4-claude-code'  { return 'gemini-4-carbon' }
         'haiku-helium-4-claude-code'   { return 'gemini-4-helium' }

@@ -67,13 +67,6 @@ MAIN_MODELS = [
     },
     # Google models (via the antigravity provider). The alias hides "gemini" for Claude Desktop.
     {
-        "alias": "opus-hydrogen-4-claude-code",
-        "source": "gemini-4-hydrogen",
-        "label": "Gemini 4 Hydrogen",
-        "tier": "opus",
-        "behaves_as": "claude-opus-5-6",
-    },
-    {
         "alias": "sonnet-neon-4-claude-code",
         "source": "gemini-4-neon",
         "label": "Gemini 4 Neon",

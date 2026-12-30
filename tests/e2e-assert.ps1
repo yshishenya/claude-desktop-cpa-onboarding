@@ -56,7 +56,7 @@ if (@($fromInstaller | Where-Object { -not $_.key_ok }).Count -gt 0) { throw 'th
 $fromApp = @($entries | Where-Object { $_.ua -notlike 'claude-desktop-cpa*' })
 Write-Host "requests from the installer: $($fromInstaller.Count); from other clients (the app): $($fromApp.Count)"
 $probed = @($fromInstaller | Where-Object { $_.method -eq 'POST' } | ForEach-Object { $_.model })
-foreach ($alias in 'opus-astra-6-3-claude-code', 'opus-astra-6-2-claude-code', 'sonnet-sol-6-2-claude-code', 'sonnet-terra-6-1-claude-code', 'haiku-luna-6-claude-code', 'claude-haiku-5-5', 'claude-fable-5-2', 'opus-hydrogen-4-claude-code', 'sonnet-neon-4-claude-code', 'sonnet-carbon-4-claude-code') {
+foreach ($alias in 'opus-astra-6-3-claude-code', 'opus-astra-6-2-claude-code', 'sonnet-sol-6-2-claude-code', 'sonnet-terra-6-1-claude-code', 'haiku-luna-6-claude-code', 'claude-haiku-5-5', 'claude-fable-5-2', 'haiku-helium-4-claude-code', 'sonnet-neon-4-claude-code', 'sonnet-carbon-4-claude-code') {
     if ($probed -notcontains $alias) { throw "the installer never probed $alias" }
 }
 
