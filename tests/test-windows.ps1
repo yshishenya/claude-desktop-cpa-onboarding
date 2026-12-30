@@ -669,35 +669,37 @@ ManifestType: installer
     $s = Get-TestSetting
     Assert-True 'claude code: stale Fable entries are removed when access is lost' (-not $s.env.PSObject.Properties['ANTHROPIC_DEFAULT_FABLE_MODEL'] -and -not $s.modelSettings.PSObject.Properties['claude-fable-5-2'] -and -not ((Get-Content -Raw -LiteralPath $ccPath) -match 'claude-fable-5-2'))
 
-    # 6c. Google models: only the ones the key can use; the user's own picker rows stay.
+    # 6c. Main CPA models (GPT, Gemini, DeepSeek): only the ones the key can use; the user's own picker rows stay.
+    $script:CpaMainProbedOk = @{}
     & {
         function Test-CpaModelAccess {
             param([string]$Model, [switch]$Strict, [switch]$DenyOnly)
             $null = $Strict, $DenyOnly
-            return ($Model -ne 'sonnet-neon-4-claude-code')
+            return ($Model -ne 'opus-astra-6-2-claude-code' -and $Model -ne 'sonnet-neon-4-claude-code')
         }
         Resolve-CpaGoogleModel 6>$null
     }
-    Assert-Equal 'google: the models the key can use are listed' ($script:CpaGoogleAdded -join ',') 'Gemini 4 Carbon,Gemini 4 Helium,DeepSeek V4.1 Flash'
-    Assert-Equal 'google: a refused model is reported' ($script:CpaGoogleSkipped -join ',') 'Gemini 4 Neon'
-    Write-TestFile $ccPath '{"modelPicker":{"options":[{"model":"my-own","label":"Mine"}],"replaceBuiltInOptions":true}}'
+    Assert-Equal 'picker: the models the key can use are listed' ($script:CpaGoogleAdded -join ',') 'GPT 6.3 Astra,GPT 6.2 Sol,GPT 6.1 Terra,GPT-6 Luna,Gemini 4 Carbon,Gemini 4 Helium,DeepSeek V4.1 Flash'
+    Assert-Equal 'picker: refused models are reported' ($script:CpaGoogleSkipped -join ',') 'GPT 6.2 Astra,Gemini 4 Neon'
+    Write-TestFile $ccPath '{"modelPicker":{"options":[{"model":"my-own","label":"Mine"},{"model":"opus-hydrogen-4-claude-code","label":"Old"}],"replaceBuiltInOptions":true}}'
     Write-CpaClaudeCodeConfig 6>$null
     Write-CpaClaudeCodeConfig 6>$null
     $s = Get-TestSetting
-    Assert-Equal 'google: own rows stay, ours are added once' (@($s.modelPicker.options | ForEach-Object { $_.model }) -join ',') 'my-own,sonnet-carbon-4-claude-code,haiku-helium-4-claude-code,haiku-flash-4-1-claude-code'
-    Assert-True 'google: replaceBuiltInOptions of the user stays' ($s.modelPicker.replaceBuiltInOptions -eq $true)
-    $script:CpaGoogleOk = @{ 'sonnet-neon-4-claude-code' = $false; 'sonnet-carbon-4-claude-code' = $false; 'haiku-helium-4-claude-code' = $false; 'haiku-flash-4-1-claude-code' = $false }
+    Assert-Equal 'picker: own rows stay, legacy goes, ours are added once' (@($s.modelPicker.options | ForEach-Object { $_.model }) -join ',') 'my-own,opus-astra-6-3-claude-code,sonnet-sol-6-2-claude-code,sonnet-terra-6-1-claude-code,haiku-luna-6-claude-code,sonnet-carbon-4-claude-code,haiku-helium-4-claude-code,haiku-flash-4-1-claude-code'
+    Assert-True 'picker: replaceBuiltInOptions of the user stays' ($s.modelPicker.replaceBuiltInOptions -eq $true)
+    $script:CpaGoogleOk = @{}
+    foreach ($gm in (Get-CpaGoogleModel)) { $script:CpaGoogleOk[$gm.name] = $false }
     Write-CpaClaudeCodeConfig 6>$null
     $s = Get-TestSetting
-    Assert-Equal 'google: rows the key lost are removed, own rows stay' (@($s.modelPicker.options | ForEach-Object { $_.model }) -join ',') 'my-own'
+    Assert-Equal 'picker: rows the key lost are removed, own rows stay' (@($s.modelPicker.options | ForEach-Object { $_.model }) -join ',') 'my-own'
     Write-TestFile $ccPath '{}'
     Write-CpaClaudeCodeConfig 6>$null
     $s = Get-TestSetting
-    Assert-True 'google: no modelPicker when the key has no Google model' (-not $s.PSObject.Properties['modelPicker'])
+    Assert-True 'picker: no modelPicker when the key has no main model' (-not $s.PSObject.Properties['modelPicker'])
     Write-TestFile $ccPath '{"modelPicker":"odd"}'
     Write-CpaClaudeCodeConfig 6>$null
     $s = Get-TestSetting
-    Assert-Equal 'google: an unexpected modelPicker is left alone' $s.modelPicker 'odd'
+    Assert-Equal 'picker: an unexpected modelPicker is left alone' $s.modelPicker 'odd'
     $script:CpaGoogleOk = @{}
 
     # The key never appears in what the installer prints.
@@ -724,6 +726,7 @@ ManifestType: installer
     Assert-True 'check: no chat_tab_enabled line any more' (-not $checkText.Contains('chat_tab_enabled'))
     Assert-True 'check: no deprecated_key line on a clean profile' (-not $checkText.Contains('deprecated_key'))
     Assert-True 'check: shows the Claude Code section' ($checkText.Contains('== Claude Code'))
+    Assert-True 'check: shows Claude Code CLI line' ($checkText.Contains('cli: '))
     Assert-True 'check: Claude Code base url matches' ($checkText -match 'base_url_matches: yes')
     Assert-True 'check: Claude Code token is present' ($checkText -match 'token_present: yes')
     Assert-True 'check: Claude Code model is shown' ($checkText -match 'model: sonnet')
@@ -883,13 +886,20 @@ ManifestType: installer
     $script:syncSeenKey = ''
     $null = Invoke-CpaModelSync 6>$null
     Assert-Equal 'no usable key: nothing is sent' $script:syncSeenKey ''
-    Write-TestFile (Join-Path $env:USERPROFILE '.claude\settings.json') '{"env":{"ANTHROPIC_BASE_URL":"https://cpa.2brain.pro","ANTHROPIC_AUTH_TOKEN":"cc-key"}}'
+    Write-TestFile (Join-Path $env:USERPROFILE '.claude\settings.json') '{"env":{"ANTHROPIC_BASE_URL":"https://cpa.2brain.pro","ANTHROPIC_AUTH_TOKEN":"cc-key"},"modelPicker":{"options":[{"model":"my-own","label":"Mine"},{"model":"opus-hydrogen-4-claude-code","label":"Legacy"}]}}'
     $null = Invoke-CpaModelSync 6>$null
     Assert-Equal 'the Claude Code key is used when the profile key is encrypted' $script:syncSeenKey 'cc-key'
-    Write-TestFile (Join-Path $env:USERPROFILE '.claude\settings.json') '{"env":{"ANTHROPIC_BASE_URL":"https://other.example.test","ANTHROPIC_AUTH_TOKEN":"other-key"}}'
+    $syncedCc = Get-Content -Raw -LiteralPath (Join-Path $env:USERPROFILE '.claude\settings.json') | ConvertFrom-Json
+    Assert-Equal 'sync also updates modelPicker in Claude Code settings.json' (@($syncedCc.modelPicker.options | ForEach-Object { $_.model }) -join ',') 'my-own,opus-astra-6-3-claude-code,haiku-lumen-7-claude-code'
+    $ccHashBefore = (Get-FileHash -LiteralPath (Join-Path $env:USERPROFILE '.claude\settings.json') -Algorithm SHA256).Hash
+    $null = Invoke-CpaModelSync 6>$null
+    Assert-Equal 'a second sync leaves Claude Code settings.json untouched' (Get-FileHash -LiteralPath (Join-Path $env:USERPROFILE '.claude\settings.json') -Algorithm SHA256).Hash $ccHashBefore
+    Write-TestFile (Join-Path $env:USERPROFILE '.claude\settings.json') '{"env":{"ANTHROPIC_BASE_URL":"https://other.example.test","ANTHROPIC_AUTH_TOKEN":"other-key"},"modelPicker":{"options":[{"model":"sonnet-gone-9-claude-code","label":"Keep"}]}}'
+    $otherHashBefore = (Get-FileHash -LiteralPath (Join-Path $env:USERPROFILE '.claude\settings.json') -Algorithm SHA256).Hash
     $script:syncSeenKey = ''
     $null = Invoke-CpaModelSync 6>$null
     Assert-Equal 'a key saved for another address is never sent' $script:syncSeenKey ''
+    Assert-Equal 'settings.json of another gateway is never touched by sync' (Get-FileHash -LiteralPath (Join-Path $env:USERPROFILE '.claude\settings.json') -Algorithm SHA256).Hash $otherHashBefore
 
     # --- runner copy and scheduled task (the scheduler cmdlets are stubbed) ---------
     $script:schedCalls = @{}

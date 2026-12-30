@@ -44,7 +44,12 @@ if (-not $cc.env.ANTHROPIC_AUTH_TOKEN) { throw 'Claude Code has no token' }
 if ($cc.env.ANTHROPIC_DEFAULT_SONNET_MODEL -ne 'claude-sonnet-5-6') { throw 'Claude Code default sonnet model is wrong' }
 
 $picker = @($cc.modelPicker.options | ForEach-Object { $_.model })
-if (($picker -join ',') -ne 'sonnet-neon-4-claude-code') { throw ('Claude Code model picker should list only sonnet-neon-4-claude-code, got: ' + ($picker -join ',')) }
+$expectedPicker = 'sonnet-sol-6-2-claude-code,haiku-luna-6-claude-code,sonnet-neon-4-claude-code'
+if (($picker -join ',') -ne $expectedPicker) { throw ('Claude Code model picker should list ' + $expectedPicker + ', got: ' + ($picker -join ',')) }
+
+$cliBin = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
+if (-not (Test-Path -LiteralPath $cliBin -PathType Leaf)) { throw "Claude Code CLI is missing at $cliBin" }
+Write-Host "claude code cli: $cliBin"
 
 # What reached the fake CPA. The installer identifies itself with its own
 # User-Agent; every request it sends must carry the right key. Requests from

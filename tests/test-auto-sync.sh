@@ -167,6 +167,44 @@ names="$(profile_models)"
 [[ "$names" != *opus-gpt-9-claude-code* ]] || fail "a name Claude Desktop drops must not be added"
 [[ "$names" == *sonnet-fresh-1-claude-code* ]] || fail "the good new alias must still be added: $names"
 
+# --- 6b. Claude Code modelPicker in ~/.claude/settings.json syncs too ----------
+mkdir -p "$CLAUDE_CODE_DIR"
+cat > "$CLAUDE_CODE_DIR/settings.json" <<JSON
+{
+  "env": {"ANTHROPIC_BASE_URL": "$BASE_URL", "ANTHROPIC_AUTH_TOKEN": "$KEY"},
+  "theme": "custom:orca",
+  "modelPicker": {
+    "options": [
+      {"model": "my-own", "label": "Mine"},
+      {"model": "opus-hydrogen-4-claude-code", "label": "Legacy"},
+      {"model": "sonnet-gone-9-claude-code", "label": "Gone"}
+    ]
+  }
+}
+JSON
+# Even when models.json already matches /v1/models, a first sync brings settings.json in sync.
+out="$(sync_models)"
+grep -q 'Список моделей Claude Code обновлён' <<<"$out" || fail "sync must update stale Claude Code modelPicker: $out"
+python3 - "$CLAUDE_CODE_DIR/settings.json" <<'PY' || fail "Claude Code modelPicker was not synced"
+import json, sys
+s = json.load(open(sys.argv[1]))
+assert s["theme"] == "custom:orca", s
+models = [o["model"] for o in s["modelPicker"]["options"]]
+assert models == ["my-own", "opus-astra-6-3-claude-code", "sonnet-fresh-1-claude-code"], models
+PY
+cp "$CLAUDE_CODE_DIR/settings.json" "$fake_home/settings.synced"
+out="$(sync_models)"
+[[ -z "$out" ]] || fail "a second sync with synced settings.json must stay silent: $out"
+cmp -s "$fake_home/settings.synced" "$CLAUDE_CODE_DIR/settings.json" || fail "a second sync touched settings.json"
+# A settings.json pointing at another host is never touched by sync.
+cat > "$CLAUDE_CODE_DIR/settings.json" <<'JSON'
+{"env": {"ANTHROPIC_BASE_URL": "https://other.example.test", "ANTHROPIC_AUTH_TOKEN": "k"}, "modelPicker": {"options": [{"model": "sonnet-gone-9-claude-code", "label": "Keep"}]}}
+JSON
+cp "$CLAUDE_CODE_DIR/settings.json" "$fake_home/settings.other"
+sync_models >/dev/null
+cmp -s "$fake_home/settings.other" "$CLAUDE_CODE_DIR/settings.json" || fail "sync touched settings.json of another gateway"
+rm -f "$CLAUDE_CODE_DIR/settings.json"
+
 # --- 7. an unconfigured Mac: silent, no error ----------------------------------
 rm -rf "$SUPPORT_DIR/configLibrary"
 sync_models >/dev/null || fail "an unconfigured profile must not fail the sync"

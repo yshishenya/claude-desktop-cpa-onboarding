@@ -41,6 +41,7 @@ readonly MODEL_OPUS="claude-opus-5-6"
 readonly MODEL_HAIKU="claude-haiku-5-5"
 readonly MODEL_FABLE="claude-fable-5-2"
 readonly CLAUDE_CODE_DIR="${HOME}/.claude"
+readonly CLAUDE_CODE_RELEASES_URL="https://downloads.claude.ai/claude-code-releases"
 
 # Main non-Claude models. Alias names say which model they point to (astra, sol,
 # terra, luna + version) and that they are for Claude Code; they cannot contain
@@ -87,6 +88,7 @@ GOOGLE_ADDED_LABELS=""
 GOOGLE_SKIPPED_LABELS=""
 MAIN_ADDED_LABELS=""
 MAIN_SKIPPED_LABELS=""
+MAIN_PROBED_OK=""
 # Claude models the key can use (1 until a probe shows a definite refusal).
 SONNET_OK=1
 OPUS_OK=1
@@ -321,9 +323,10 @@ claude-desktop-cpa — установка/обновление Claude Desktop и
                        Расширение запускает код, поэтому ставьте только доверенные.
   --with-extensions    Устарело: расширения и так включены по умолчанию.
   --keep-telemetry     Не блокировать телеметрию Claude Desktop и Claude Code.
-  --no-claude-code     Не трогать ~/.claude/settings.json (Claude Code в терминале).
+  --no-claude-code     Не устанавливать CLI Claude Code (claude) и не трогать
+                       ~/.claude/settings.json.
   --with-main-models   Добавить основные модели CPA (включено по умолчанию).
-  --claude-only        Только три базовые модели Claude, без GPT.
+  --claude-only        Только базовые модели Claude, без GPT, Gemini и DeepSeek.
   --list-models        Показать модели Claude, доступные ключу CPA.
   --add-model SPEC     Добавить модель в список Claude. SPEC: ID,
                        ID=Подпись или ID=Подпись=Claude-модель.
@@ -367,8 +370,10 @@ claude-desktop-cpa — установка/обновление Claude Desktop и
   - ~/Library/Application Support/Claude-3p/configLibrary/<uuid>.json
   - ~/Library/Application Support/Claude-3p/configLibrary/_meta.json
   - ~/Library/Application Support/Claude-3p/claude_desktop_config.json
-  - ~/.claude/settings.json (Claude Code в терминале; перед правкой делается
-    копия settings.json.bak-cpa-*, ваши прочие настройки сохраняются)
+  - CLI Claude Code (~/.local/bin/claude, для терминала и Orca; пропускается с
+    --configure-only и --no-claude-code)
+  - ~/.claude/settings.json (Claude Code и агент Claude в Orca; перед правкой
+    делается копия settings.json.bak-cpa-*, ваши прочие настройки сохраняются)
 
 Настройки профиля Claude Desktop (кроме моделей):
   - desktopHome=standard (Chat, анализ файлов, Cowork), с --code-only: off;
@@ -718,6 +723,183 @@ install_from_artifact() {
 
   [[ -n "$src" ]] || { warn "В артефакте не найден Claude.app."; return 1; }
   install_app_from_src "$src" "$installed"
+}
+
+# Succeeds only for a standalone Mach-O binary signed by Anthropic.
+verify_claude_code_binary() {
+  local bin="$1" team
+  if ! codesign --verify --strict "$bin" >/dev/null 2>&1; then
+    warn "Подпись Claude Code CLI повреждена или отсутствует."
+    return 1
+  fi
+  team="$(codesign -dv --verbose=2 "$bin" 2>&1 | sed -n 's/^TeamIdentifier=//p' | head -1)"
+  if [[ "$team" != "$APP_TEAM_ID" ]]; then
+    warn "Claude Code CLI подписан не Anthropic (Team ID: ${team:-нет}, ожидается $APP_TEAM_ID)."
+    return 1
+  fi
+  return 0
+}
+
+# Prints "<version>\t<path>" for an installed Claude Code CLI binary, or fails.
+find_claude_code_cli() {
+  local cand ver out
+  local -a candidates=("$HOME/.local/bin/claude" "/opt/homebrew/bin/claude" "/usr/local/bin/claude")
+  if command -v claude >/dev/null 2>&1; then
+    candidates+=("$(command -v claude)")
+  fi
+  for cand in "${candidates[@]}"; do
+    [[ -n "$cand" && -x "$cand" ]] || continue
+    out="$("$cand" --version 2>/dev/null || true)"
+    ver="$(printf '%s\n' "$out" | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9._-]+)?' | head -1 || true)"
+    if [[ -n "$ver" ]]; then
+      printf '%s\t%s\n' "$ver" "$cand"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Installs or updates the official Claude Code CLI (`claude`, used in terminal
+# and by Orca). Never fails the whole run: on any error it warns and carries on.
+install_or_update_claude_code_cli() {
+  if [[ "$DO_CLAUDE_CODE" -eq 0 ]] || { [[ "$DO_INSTALL" -eq 0 && "$DO_UPDATE" -eq 0 ]]; }; then
+    return 0
+  fi
+
+  local found="" cur="" cur_path=""
+  if found="$(find_claude_code_cli)"; then
+    cur="${found%%$'\t'*}"
+    cur_path="${found#*$'\t'}"
+  fi
+
+  if [[ -n "$cur" && "$DO_UPDATE" -eq 0 ]]; then
+    log "Claude Code CLI $cur установлен ($cur_path); обновление отключено."
+    export PATH="$HOME/.local/bin:$PATH"
+    return 0
+  fi
+
+  local latest
+  latest="$(curl -fsSL --connect-timeout 15 --max-time 20 "$CLAUDE_CODE_RELEASES_URL/latest" 2>/dev/null | tr -d '[:space:]' || true)"
+  if [[ ! "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9._-]+)?$ ]]; then
+    if [[ -n "$cur" ]]; then
+      warn "Не удалось проверить обновление Claude Code CLI; оставляю установленную версию $cur."
+      export PATH="$HOME/.local/bin:$PATH"
+    else
+      warn "Не удалось получить версию Claude Code CLI; пропускаю установку команды claude (в Orca её можно поставить кнопкой Install)."
+    fi
+    return 0
+  fi
+
+  if [[ -n "$cur" ]] && ! version_gt "$latest" "$cur"; then
+    log "Claude Code CLI $cur установлен — обновление не требуется."
+    export PATH="$HOME/.local/bin:$PATH"
+    return 0
+  fi
+
+  local arch platform
+  case "$(uname -m)" in
+    arm64|aarch64) arch="arm64" ;;
+    x86_64|amd64)
+      if [[ "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" == "1" ]]; then
+        arch="arm64"
+      else
+        arch="x64"
+      fi
+      ;;
+    *)
+      warn "Неподдерживаемая архитектура для Claude Code CLI: $(uname -m)."
+      return 0
+      ;;
+  esac
+  platform="darwin-${arch}"
+
+  local manifest info checksum size
+  manifest="$(curl -fsSL --connect-timeout 15 --max-time 30 "$CLAUDE_CODE_RELEASES_URL/$latest/manifest.json" 2>/dev/null || true)"
+  info="$(printf '%s' "$manifest" | python3 -c '
+import json, sys
+p = sys.argv[1]
+try:
+    d = json.load(sys.stdin).get("platforms", {}).get(p) or {}
+    print((d.get("checksum") or "").lower())
+    print(d.get("size") or "")
+except Exception:
+    pass
+' "$platform" 2>/dev/null || true)"
+  checksum="$(printf '%s\n' "$info" | sed -n '1p')"
+  size="$(printf '%s\n' "$info" | sed -n '2p')"
+  if [[ ! "$checksum" =~ ^[0-9a-f]{64}$ ]]; then
+    warn "В манифесте Claude Code CLI $latest нет контрольной суммы для $platform; установка CLI пропущена."
+    return 0
+  fi
+
+  if [[ -n "$cur" ]]; then
+    log "Обновляю Claude Code CLI: $cur -> $latest..."
+  else
+    log "Устанавливаю Claude Code CLI $latest..."
+  fi
+
+  local cli_tmp bin verified=0 actual zst_manifest zst_checksum
+  cli_tmp="$(mktemp -d "${TMPDIR:-/tmp}/claude-code-cli.XXXXXX")"
+  bin="$cli_tmp/claude-$latest-$platform"
+
+  if command -v zstd >/dev/null 2>&1 && [[ "$size" =~ ^[1-9][0-9]*$ ]]; then
+    zst_manifest="$(curl -fsSL --connect-timeout 15 --max-time 20 "$CLAUDE_CODE_RELEASES_URL/$latest/manifest.zst.json" 2>/dev/null || true)"
+    zst_checksum="$(printf '%s' "$zst_manifest" | python3 -c '
+import json, sys
+try:
+    print((json.load(sys.stdin).get("platforms", {}).get(sys.argv[1], {}).get("checksum") or "").lower())
+except Exception:
+    pass
+' "$platform" 2>/dev/null || true)"
+    if [[ "$zst_checksum" =~ ^[0-9a-f]{64}$ ]]; then
+      if curl -fL --retry 2 --connect-timeout 20 --max-time 600 -sS -o "$bin.zst" "$CLAUDE_CODE_RELEASES_URL/$latest/$platform/claude.zst" 2>/dev/null; then
+        actual="$(shasum -a 256 "$bin.zst" | awk '{print $1}')"
+        if [[ "$actual" == "$zst_checksum" ]]; then
+          zstd -d -q -c "$bin.zst" 2>/dev/null | head -c "$size" > "$bin" || true
+          actual="$(shasum -a 256 "$bin" 2>/dev/null | awk '{print $1}' || true)"
+          [[ "$actual" == "$checksum" ]] && verified=1
+        fi
+      fi
+      rm -f "$bin.zst"
+    fi
+  fi
+
+  if [[ "$verified" -eq 0 ]]; then
+    if ! curl -fL --retry 2 --connect-timeout 20 --max-time 900 -sS -o "$bin" "$CLAUDE_CODE_RELEASES_URL/$latest/$platform/claude"; then
+      warn "Не удалось скачать Claude Code CLI $latest."
+      rm -rf "$cli_tmp"
+      return 0
+    fi
+    actual="$(shasum -a 256 "$bin" | awk '{print $1}')"
+    if [[ "$actual" != "$checksum" ]]; then
+      warn "SHA256 Claude Code CLI не совпал; установка CLI отменена."
+      rm -rf "$cli_tmp"
+      return 0
+    fi
+  fi
+
+  chmod 700 "$bin"
+  if ! verify_claude_code_binary "$bin"; then
+    warn "Скачанный Claude Code CLI не прошёл проверку подписи Anthropic; установка CLI отменена."
+    rm -rf "$cli_tmp"
+    return 0
+  fi
+
+  local install_out="" install_rc=0
+  install_out="$(cd "$cli_tmp" && "$bin" install latest 2>&1)" || install_rc=$?
+  rm -rf "$cli_tmp"
+  if [[ "$install_rc" -ne 0 ]]; then
+    warn "Установщик Claude Code CLI завершился с кодом $install_rc${install_out:+: $install_out}"
+    return 0
+  fi
+
+  export PATH="$HOME/.local/bin:$PATH"
+  if found="$(find_claude_code_cli)"; then
+    log "Claude Code CLI установлен: ${found%%$'\t'*} (${found#*$'\t'})."
+  else
+    log "Claude Code CLI $latest установлен."
+  fi
+  return 0
 }
 
 install_or_update_app() {
@@ -1145,12 +1327,14 @@ apply_main_models() {
   local label
   MAIN_ADDED_LABELS=""
   MAIN_SKIPPED_LABELS=""
+  MAIN_PROBED_OK=""
   for spec in "${MAIN_MODEL_SPECS[@]}"; do
     alias="${spec%%=*}"
     label="${spec#*=}"
     label="${label%%=*}"
     if probe_model "$alias"; then
       good+=("$spec")
+      MAIN_PROBED_OK="${MAIN_PROBED_OK} ${alias} "
       MAIN_ADDED_LABELS="${MAIN_ADDED_LABELS:+$MAIN_ADDED_LABELS, }$label"
       log "  $alias: OK"
     else
@@ -1171,19 +1355,18 @@ apply_main_models() {
   update_models_file add "${good[@]}"
 }
 
-# Checks which Gemini aliases (the Gemini entries of MAIN_MODEL_SPECS) the key can use;
-# write_claude_code_config adds those to the Claude Code model picker (modelPicker) and
-# removes the ones the key lost. Claude Desktop gets them through apply_main_models.
+# Checks which main non-Claude aliases (GPT, Gemini, DeepSeek in MAIN_MODEL_SPECS)
+# the key can use; write_claude_code_config adds those to the Claude Code / Orca
+# model picker (modelPicker) and removes the ones the key lost.
 resolve_google_models() {
   local spec id label ok
   GOOGLE_PICKER="" GOOGLE_ADDED_LABELS="" GOOGLE_SKIPPED_LABELS=""
-  log "Проверяю модели Gemini и DeepSeek для Claude Code..."
+  log "Проверяю основные модели CPA для Claude Code..."
   for spec in "${MAIN_MODEL_SPECS[@]}"; do
     id="${spec%%=*}"
     label="${spec#*=}"
     label="${label%%=*}"
-    [[ "$label" == Gemini* || "$label" == DeepSeek* ]] || continue
-    if probe_model "$id" denied; then
+    if [[ "$MAIN_PROBED_OK" == *" ${id} "* ]] || probe_model "$id" denied; then
       ok=1
       GOOGLE_ADDED_LABELS="${GOOGLE_ADDED_LABELS:+$GOOGLE_ADDED_LABELS, }$label"
       log "  $id: OK"
@@ -1754,16 +1937,33 @@ for name, effort in (("claude-opus-5-6", "xhigh"), ("claude-sonnet-5-6", "high")
     settings[name] = entry
 data["modelSettings"] = settings
 
-# Google models: modelPicker (Claude Code 2.1.242+). The user's own rows stay; only the
-# rows for our model ids are added or removed, by access.
+# Main CPA models (GPT, Gemini, DeepSeek): modelPicker (Claude Code 2.1.242+ and Orca).
+# The user's own rows stay; legacy and revoked rows for our model ids are removed.
+LEGACY_PICKER_IDS = {
+    "opus-6-2-astra-cpa",
+    "sonnet-6-2-sol-cpa",
+    "haiku-6-luna-cpa",
+    "sonnet-4-argon-cpa",
+    "opus-hydrogen-4-claude-code",
+}
+
+def picker_desc(label):
+    if label.startswith("GPT"):
+        return "OpenAI через CPA"
+    if label.startswith("Gemini"):
+        return "Google через CPA"
+    if label.startswith("DeepSeek"):
+        return "DeepSeek через CPA"
+    return "Через CPA"
+
 picker = data.get("modelPicker")
 if picker is not None and not (isinstance(picker, dict) and isinstance(picker.get("options", []), list)):
-    notes.append("modelPicker в settings.json имеет другой вид: модели Gemini и DeepSeek не добавлены")
+    notes.append("modelPicker в settings.json имеет другой вид: основные модели CPA не добавлены")
 elif google_specs:
     picker = picker or {}
-    ours = {mid for mid, _, _ in google_specs}
-    options = [o for o in picker.get("options", []) if not (isinstance(o, dict) and o.get("model") in ours)]
-    options += [{"model": mid, "label": label, "description": ("Google" if label.startswith("Gemini") else "DeepSeek") + " через CPA"} for mid, label, ok in google_specs if ok == "1"]
+    drop = {mid for mid, _, _ in google_specs} | LEGACY_PICKER_IDS
+    options = [o for o in picker.get("options", []) if not (isinstance(o, dict) and o.get("model") in drop)]
+    options += [{"model": mid, "label": label, "description": picker_desc(label)} for mid, label, ok in google_specs if ok == "1"]
     if options:
         picker["options"] = options
         data["modelPicker"] = picker
@@ -1889,6 +2089,12 @@ check_mode() {
   log
 
   log "== Claude Code (~/.claude/settings.json) =="
+  local cli_found=""
+  if cli_found="$(find_claude_code_cli)"; then
+    log "cli: ${cli_found%%$'\t'*} (${cli_found#*$'\t'})"
+  else
+    log "cli: not installed"
+  fi
   python3 - "$CLAUDE_CODE_DIR/settings.json" "$BASE_URL" <<'PY' || true
 import json, sys
 path, want = sys.argv[1], sys.argv[2].rstrip("/")
@@ -2030,7 +2236,129 @@ if with_main == "1":
 for name in sorted(have):
     if isinstance(name, str) and CONVENTION.match(name) and name not in ids:
         print("R\t" + name)
+for name in ids:
+    if CONVENTION.match(name):
+        print("I\t" + name)
 print("P\t" + ppath)
+PY
+}
+
+# Updates modelPicker.options in ~/.claude/settings.json when that file already
+# exists and points at the same CPA host. Keeps the user's own non-CPA rows,
+# preserves every other setting, and writes nothing when the picker did not change.
+sync_claude_code_picker() {
+  local want_host="$1" live_ids="$2"
+  [[ -f "$CLAUDE_CODE_DIR/settings.json" ]] || return 0
+  python3 - "$CLAUDE_CODE_DIR" "$MODELS_FILE" "$want_host" "$WITH_MAIN_MODELS" "$live_ids" "${MAIN_MODEL_SPECS[@]}" <<'PY'
+import copy, datetime, json, os, re, shutil, sys
+from urllib.parse import urlsplit
+
+code_dir, models_file, want_host, with_main, live_ids_raw = sys.argv[1:6]
+specs = sys.argv[6:]
+path = os.path.join(code_dir, "settings.json")
+try:
+    text = open(path, encoding="utf-8-sig").read()
+    data = json.loads(text) if text.strip() else {}
+except Exception:
+    sys.exit(0)
+if not isinstance(data, dict):
+    sys.exit(0)
+env = data.get("env")
+if not isinstance(env, dict):
+    sys.exit(0)
+if (urlsplit(env.get("ANTHROPIC_BASE_URL") or "").hostname or "").lower() != want_host.lower():
+    sys.exit(0)
+old_picker = data.get("modelPicker")
+if old_picker is not None and not (isinstance(old_picker, dict) and isinstance(old_picker.get("options", []), list)):
+    sys.exit(0)
+
+CONVENTION = re.compile(r"^(opus|sonnet|haiku)-[a-z0-9]+(-[a-z0-9]+)*-claude-code$")
+LEGACY = {
+    "opus-6-2-astra-cpa",
+    "sonnet-6-2-sol-cpa",
+    "haiku-6-luna-cpa",
+    "sonnet-4-argon-cpa",
+    "opus-hydrogen-4-claude-code",
+}
+live_ids = {n for n in live_ids_raw.splitlines() if n}
+known_order = [s.split("=", 2)[0] for s in specs]
+known_labels = {s.split("=", 2)[0]: s.split("=", 2)[1] for s in specs if "=" in s}
+
+try:
+    stored = json.load(open(models_file, encoding="utf-8"))
+except Exception:
+    stored = []
+stored_labels = {
+    m["name"]: (m.get("labelOverride") or m["name"])
+    for m in (stored if isinstance(stored, list) else [])
+    if isinstance(m, dict) and isinstance(m.get("name"), str)
+}
+
+def desc_for(label):
+    if label.startswith("GPT"):
+        return "OpenAI через CPA"
+    if label.startswith("Gemini"):
+        return "Google через CPA"
+    if label.startswith("DeepSeek"):
+        return "DeepSeek через CPA"
+    return "Через CPA"
+
+existing_opts = (old_picker or {}).get("options", [])
+existing_cpa = {
+    o.get("model") for o in existing_opts
+    if isinstance(o, dict) and isinstance(o.get("model"), str) and CONVENTION.match(o["model"])
+}
+kept_user = [
+    o for o in existing_opts
+    if not (isinstance(o, dict) and isinstance(o.get("model"), str) and (CONVENTION.match(o["model"]) or o["model"] in LEGACY))
+]
+
+target_ids = [n for n in stored_labels if CONVENTION.match(n) and n in live_ids]
+if with_main != "1":
+    target_ids = [n for n in target_ids if n in existing_cpa]
+order_index = {n: idx for idx, n in enumerate(known_order)}
+target_ids.sort(key=lambda n: (order_index.get(n, len(known_order)), n))
+
+cpa_rows = []
+for mid in target_ids:
+    label = known_labels.get(mid) or stored_labels.get(mid) or mid
+    cpa_rows.append({"model": mid, "label": label, "description": desc_for(label)})
+
+new_picker = copy.deepcopy(old_picker) if isinstance(old_picker, dict) else {}
+new_opts = kept_user + cpa_rows
+if new_opts:
+    new_picker["options"] = new_opts
+    new_val = new_picker
+else:
+    new_picker.pop("options", None)
+    new_val = new_picker if new_picker else None
+
+if new_val == old_picker:
+    sys.exit(0)
+
+ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+backup = path + ".bak-cpa-" + ts
+n = 1
+while os.path.exists(backup):
+    backup = path + ".bak-cpa-" + ts + "-" + str(n)
+    n += 1
+shutil.copy2(path, backup)
+os.chmod(backup, 0o600)
+old_baks = sorted(fn for fn in os.listdir(code_dir) if fn.startswith("settings.json.bak-cpa-"))
+for fn in old_baks[:-3]:
+    os.remove(os.path.join(code_dir, fn))
+
+if new_val is None:
+    data.pop("modelPicker", None)
+else:
+    data["modelPicker"] = new_val
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(data, f, ensure_ascii=False, indent=2)
+    f.write("\n")
+os.chmod(tmp, 0o600)
+os.replace(tmp, path)
+print("updated")
 PY
 }
 
@@ -2115,15 +2443,22 @@ sync_models() {
     4) [[ "$say" -eq 0 ]] || log "Claude Desktop ещё не настроен на CPA: запустите установку."; return 0 ;;
     *) warn "Сверка списка моделей не удалась (код $rc)."; return 1 ;;
   esac
+  local live_ids="" picker_changed=""
   while IFS=$'\t' read -r kind value; do
     case "$kind" in
       A) add+=("$value") ;;
       R) remove+=("$value") ;;
+      I) live_ids="${live_ids}${value}"$'\n' ;;
       P) profile="$value" ;;
     esac
   done <<<"$plan"
   if [[ ${#add[@]} -eq 0 && ${#remove[@]} -eq 0 ]]; then
-    [[ "$say" -eq 0 ]] || log "Список моделей уже актуален."
+    picker_changed="$(sync_claude_code_picker "$host" "$live_ids")"
+    if [[ -n "$picker_changed" ]]; then
+      log "$(date '+%Y-%m-%d %H:%M') Список моделей Claude Code обновлён."
+    else
+      [[ "$say" -eq 0 ]] || log "Список моделей уже актуален."
+    fi
     return 0
   fi
   [[ -n "$profile" ]] || return 0
@@ -2139,7 +2474,17 @@ sync_models() {
       [[ "$say" -eq 0 ]] || warn "Не добавил ${spec%%=*}: Claude Desktop не принимает такое имя."
     fi
   done
+  if [[ -z "$removed_names" && -z "$added_names" ]]; then
+    picker_changed="$(sync_claude_code_picker "$host" "$live_ids")"
+    if [[ -n "$picker_changed" ]]; then
+      log "$(date '+%Y-%m-%d %H:%M') Список моделей Claude Code обновлён."
+    else
+      [[ "$say" -eq 0 ]] || log "Список моделей уже актуален."
+    fi
+    return 0
+  fi
   sync_models_apply "$profile" "$removed_names" "$added_names"
+  sync_claude_code_picker "$host" "$live_ids" >/dev/null
   log "$(date '+%Y-%m-%d %H:%M') Список моделей обновлён. Добавлено: ${added_names//$'\n'/ }| убрано: ${removed_names//$'\n'/ }| перезапусти Claude, чтобы увидеть."
 }
 
@@ -2293,6 +2638,12 @@ main() {
     log "models: $MODEL_SONNET, $MODEL_OPUS, $MODEL_HAIKU, $MODEL_FABLE (если ключ его открывает)"
     log "desktopHome: $([[ "$CODE_ONLY" -eq 1 ]] && echo off || echo standard)"
     if [[ "$DO_CLAUDE_CODE" -eq 1 ]]; then
+      local dry_cli=""
+      if dry_cli="$(find_claude_code_cli)"; then
+        log "Claude Code CLI: ${dry_cli%%$'\t'*} (${dry_cli#*$'\t'})"
+      else
+        log "Claude Code CLI: был бы установлен (~/.local/bin/claude)."
+      fi
       log "Claude Code: был бы обновлён $CLAUDE_CODE_DIR/settings.json (с копией)."
     fi
     if [[ "$WITH_MAIN_MODELS" -eq 1 ]]; then
@@ -2313,6 +2664,7 @@ main() {
   fi
 
   install_or_update_app
+  [[ "$DO_CLAUDE_CODE" -eq 1 ]] && install_or_update_claude_code_cli
 
   if [[ "$DO_CONFIGURE" -eq 1 ]] && ! app_installed; then
     die "Claude Desktop не установлен. Убери --configure-only или установи приложение."
@@ -2331,8 +2683,8 @@ main() {
     fi
     if [[ "$WITH_MAIN_MODELS" -eq 1 ]]; then
       apply_main_models
+      [[ "$DO_CLAUDE_CODE" -eq 1 ]] && resolve_google_models
     fi
-    [[ "$DO_CLAUDE_CODE" -eq 1 ]] && resolve_google_models
     quit_app
     write_config
     # A problem here must not leave Claude Desktop closed and half configured:
@@ -2369,10 +2721,10 @@ main() {
       warn "Передайте это администратору CPA и запустите установку ещё раз."
     fi
   fi
-  if [[ "$DO_CONFIGURE" -eq 1 && "$DO_CLAUDE_CODE" -eq 1 ]]; then
-    [[ -n "$GOOGLE_ADDED_LABELS" ]] && log "Модели Gemini и DeepSeek в Claude Code (команда /model): $GOOGLE_ADDED_LABELS"
+  if [[ "$DO_CONFIGURE" -eq 1 && "$DO_CLAUDE_CODE" -eq 1 && "$WITH_MAIN_MODELS" -eq 1 ]]; then
+    [[ -n "$GOOGLE_ADDED_LABELS" ]] && log "Основные модели (GPT, Gemini, DeepSeek) в Claude Code и Orca (/model): $GOOGLE_ADDED_LABELS"
     if [[ -n "$GOOGLE_SKIPPED_LABELS" ]]; then
-      warn "Модели Gemini и DeepSeek, которых нет в Claude Code (ключу не выданы): $GOOGLE_SKIPPED_LABELS"
+      warn "Основные модели, которых нет в Claude Code и Orca (ключу не выданы): $GOOGLE_SKIPPED_LABELS"
       warn "Если они нужны, попросите администратора CPA выдать их ключу и запустите установку ещё раз."
     fi
   fi
