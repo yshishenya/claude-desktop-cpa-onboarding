@@ -284,7 +284,7 @@ OPUS_OK=0 FABLE_OK=1 write_claude_code_config >/dev/null
 assert_settings 's["fallbackModel"] == ["claude-fable-5-2"] and "claude-opus-5-6" not in s["modelSettings"]'
 SONNET_OK=1 OPUS_OK=1 FABLE_OK=1
 
-# Google models for Claude Code: only the ones the key can use; the user's own picker rows stay.
+# Main CPA models for Claude Code / Orca: only the ones the key can use; the user's own picker rows stay.
 # shellcheck disable=SC2329  # the stub is called by probe_model
 curl() {
   local out="" data="" prev="" a model
@@ -294,19 +294,21 @@ curl() {
   case " $STUB_DENY " in *" $model "*) printf '401' ;; *) case " $STUB_ERR " in *" $model "*) printf '503' ;; *) printf '200' ;; esac ;; esac
 }
 # A server error is not a refusal: the model stays in the list.
+MAIN_PROBED_OK=""
 STUB_DENY="" STUB_ERR="sonnet-neon-4-claude-code"
 resolve_google_models >/dev/null 2>&1
-[[ "$GOOGLE_SKIPPED_LABELS" == "" ]] || fail "a 5xx answer must not drop a Google model (got $GOOGLE_SKIPPED_LABELS)"
-STUB_DENY="sonnet-neon-4-claude-code" STUB_ERR=""
+[[ "$GOOGLE_SKIPPED_LABELS" == "" ]] || fail "a 5xx answer must not drop a main model (got $GOOGLE_SKIPPED_LABELS)"
+STUB_DENY="opus-astra-6-2-claude-code sonnet-neon-4-claude-code" STUB_ERR=""
 resolve_google_models >/dev/null 2>&1
-[[ "$GOOGLE_ADDED_LABELS" == "Gemini 4 Carbon, Gemini 4 Helium, DeepSeek V4.1 Flash" ]] || fail "Google models the key can use must be listed (got $GOOGLE_ADDED_LABELS)"
-[[ "$GOOGLE_SKIPPED_LABELS" == "Gemini 4 Neon" ]] || fail "a refused Google model must be reported (got $GOOGLE_SKIPPED_LABELS)"
-printf '{"modelPicker":{"options":[{"model":"my-own","label":"Mine"}],"replaceBuiltInOptions":true}}' > "$settings"
+[[ "$GOOGLE_ADDED_LABELS" == "GPT 6.3 Astra, GPT 6.2 Sol, GPT 6.1 Terra, GPT-6 Luna, Gemini 4 Carbon, Gemini 4 Helium, DeepSeek V4.1 Flash" ]] || fail "main models the key can use must be listed (got $GOOGLE_ADDED_LABELS)"
+[[ "$GOOGLE_SKIPPED_LABELS" == "GPT 6.2 Astra, Gemini 4 Neon" ]] || fail "refused main models must be reported (got $GOOGLE_SKIPPED_LABELS)"
+printf '{"modelPicker":{"options":[{"model":"my-own","label":"Mine"},{"model":"opus-hydrogen-4-claude-code","label":"Old"}],"replaceBuiltInOptions":true}}' > "$settings"
 write_claude_code_config >/dev/null
-assert_settings '[o["model"] for o in s["modelPicker"]["options"]] == ["my-own", "sonnet-carbon-4-claude-code", "haiku-helium-4-claude-code", "haiku-flash-4-1-claude-code"] and s["modelPicker"]["replaceBuiltInOptions"] is True'
+assert_settings '[o["model"] for o in s["modelPicker"]["options"]] == ["my-own", "opus-astra-6-3-claude-code", "sonnet-sol-6-2-claude-code", "sonnet-terra-6-1-claude-code", "haiku-luna-6-claude-code", "sonnet-carbon-4-claude-code", "haiku-helium-4-claude-code", "haiku-flash-4-1-claude-code"] and s["modelPicker"]["replaceBuiltInOptions"] is True'
+assert_settings 's["modelPicker"]["options"][1]["description"] == "OpenAI через CPA" and s["modelPicker"]["options"][5]["description"] == "Google через CPA" and s["modelPicker"]["options"][7]["description"] == "DeepSeek через CPA"'
 write_claude_code_config >/dev/null
-assert_settings '[o["model"] for o in s["modelPicker"]["options"]].count("haiku-helium-4-claude-code") == 1'
-STUB_DENY="sonnet-neon-4-claude-code sonnet-carbon-4-claude-code haiku-helium-4-claude-code haiku-flash-4-1-claude-code"
+assert_settings '[o["model"] for o in s["modelPicker"]["options"]].count("opus-astra-6-3-claude-code") == 1'
+STUB_DENY="opus-astra-6-3-claude-code opus-astra-6-2-claude-code sonnet-sol-6-2-claude-code sonnet-terra-6-1-claude-code haiku-luna-6-claude-code sonnet-neon-4-claude-code sonnet-carbon-4-claude-code haiku-helium-4-claude-code haiku-flash-4-1-claude-code"
 resolve_google_models >/dev/null 2>&1
 write_claude_code_config >/dev/null
 assert_settings '[o["model"] for o in s["modelPicker"]["options"]] == ["my-own"]'
@@ -367,6 +369,17 @@ write_config >/dev/null || fail "two write_config runs within a second must not 
 printf '{}' > "$settings"
 for _ in 1 2 3 4 5; do sleep 1; write_claude_code_config >/dev/null; done
 [[ "$(find "$CLAUDE_CODE_DIR" -name 'settings.json.bak-cpa-*' | wc -l | tr -d ' ')" -le 3 ]] || fail "too many backup copies"
+
+# 5b. find_claude_code_cli detects ~/.local/bin/claude and extracts its version.
+mkdir -p "$HOME/.local/bin"
+cat > "$HOME/.local/bin/claude" <<'SH'
+#!/bin/sh
+echo "2.1.358 (Claude Code)"
+SH
+chmod 755 "$HOME/.local/bin/claude"
+cli_found="$(find_claude_code_cli)" || fail "find_claude_code_cli must find ~/.local/bin/claude"
+[[ "$cli_found" == "2.1.358"$'\t'"$HOME/.local/bin/claude" ]] || fail "unexpected find_claude_code_cli output: $cli_found"
+rm -f "$HOME/.local/bin/claude"
 
 # The key must never appear in anything the installer prints.
 out="$(write_claude_code_config 2>&1; write_config 2>&1)"

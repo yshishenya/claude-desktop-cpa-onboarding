@@ -107,6 +107,7 @@ $script:CpaConst = @{
     WingetRaw     = 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/a/Anthropic/Claude'
     WingetApi     = 'https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/a/Anthropic/Claude'
     DownloadHost  = 'downloads.claude.ai'
+    ClaudeCodeReleasesUrl = 'https://downloads.claude.ai/claude-code-releases'
 }
 
 $script:Opt = @{
@@ -148,7 +149,8 @@ $script:CpaFableOk = $false
 $script:CpaClaudeOk = @{ 'claude-sonnet-5-6' = $true; 'claude-opus-5-6' = $true; 'claude-haiku-5-5' = $true }
 $script:CpaMainAdded = @()
 $script:CpaMainSkipped = @()
-# Google models the key can use (name -> $true/$false); filled by Resolve-CpaGoogleModel.
+$script:CpaMainProbedOk = @{}
+# Main CPA models the key can use in Claude Code / Orca (name -> $true/$false); filled by Resolve-CpaGoogleModel.
 $script:CpaGoogleOk = @{}
 $script:CpaGoogleAdded = @()
 $script:CpaGoogleSkipped = @()
@@ -198,10 +200,10 @@ claude-desktop-cpa — установка/обновление Claude Desktop н
                    Расширение запускает код, поэтому ставьте только доверенные.
   -WithExtensions  Устарело: расширения и так включены по умолчанию.
   -KeepTelemetry   Не блокировать телеметрию Claude Desktop и Claude Code.
-  -NoClaudeCode    Не трогать %USERPROFILE%\.claude\settings.json
-                   (Claude Code в терминале).
+  -NoClaudeCode    Не устанавливать CLI Claude Code (claude) и не трогать
+                   %USERPROFILE%\.claude\settings.json.
   -WithMainModels  Добавить основные модели CPA (включено по умолчанию).
-  -ClaudeOnly      Не добавлять основные модели CPA (GPT 6.x).
+  -ClaudeOnly      Не добавлять основные модели CPA (GPT, Gemini, DeepSeek).
                    Модели, добавленные раньше, остаются в списке; чтобы
                    убрать их, используйте -RemoveModel.
   -ListModels      Показать модели Claude, доступные ключу CPA.
@@ -271,8 +273,10 @@ claude-desktop-cpa — установка/обновление Claude Desktop н
   %LOCALAPPDATA%\Claude-3p\configLibrary\<uuid>.json
   %LOCALAPPDATA%\Claude-3p\configLibrary\_meta.json
   %LOCALAPPDATA%\Claude-3p\claude_desktop_config.json
-  %USERPROFILE%\.claude\settings.json (Claude Code в терминале; перед правкой
-  делается копия settings.json.bak-cpa-*, ваши прочие настройки сохраняются)
+  CLI Claude Code (%USERPROFILE%\.local\bin\claude.exe, для терминала и Orca;
+  пропускается с -ConfigureOnly и -NoClaudeCode)
+  %USERPROFILE%\.claude\settings.json (Claude Code и агент Claude в Orca; перед
+  правкой делается копия settings.json.bak-cpa-*, ваши прочие настройки сохраняются)
 
 Настройки профиля Claude Desktop (кроме моделей):
   - desktopHome=standard (Chat, анализ файлов, Cowork), с -CodeOnly: off;
@@ -758,6 +762,132 @@ function Install-CpaPackageElevated {
         return $false
     }
     return ($run.ExitCode -eq 0)
+}
+
+function Add-CpaLocalBinPath {
+    $localBin = Join-Path $env:USERPROFILE '.local\bin'
+    if (-not (Test-Path -LiteralPath $localBin -PathType Container)) { return }
+    $parts = @($env:PATH -split ';' | Where-Object { $_ })
+    if ($parts -notcontains $localBin) {
+        $env:PATH = $localBin + ';' + $env:PATH
+    }
+}
+
+# Finds an installed Claude Code CLI (`claude.exe`), excluding the Claude Desktop GUI app.
+function Get-CpaClaudeCodeCli {
+    $candidates = New-Object System.Collections.ArrayList
+    $localBin = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
+    if (Test-Path -LiteralPath $localBin -PathType Leaf) { $null = $candidates.Add($localBin) }
+    foreach ($cmd in @(Get-Command 'claude.exe', 'claude.cmd', 'claude' -ErrorAction SilentlyContinue)) {
+        $src = [string]$cmd.Source
+        if (-not $src) { $src = [string]$cmd.Path }
+        if (-not $src) { continue }
+        if ($src -like '*\WindowsApps\*' -or $src -like '*\AnthropicClaude\*') { continue }
+        if (-not $candidates.Contains($src)) { $null = $candidates.Add($src) }
+    }
+    foreach ($path in $candidates) {
+        try {
+            $out = (& $path --version 2>$null | Out-String).Trim()
+            $ver = ConvertTo-CpaVersion $out
+            if ($ver) { return @{ Path = $path; Version = $ver; Raw = $out } }
+        } catch { $null = $_ }
+    }
+    return $null
+}
+
+# Installs or updates the official Claude Code CLI (`claude.exe`, used in terminal
+# and by Orca). Never fails the whole run: on any error it warns and carries on.
+function Install-CpaClaudeCodeCli {
+    if (-not [Environment]::Is64BitOperatingSystem -or -not [Environment]::Is64BitProcess) {
+        Write-CpaWarn 'Claude Code CLI требует 64-разрядную Windows и PowerShell; установка CLI пропущена.'
+        return
+    }
+    $installed = Get-CpaClaudeCodeCli
+    if ($installed -and $script:Opt.NoUpdate) {
+        Write-CpaLog ("Claude Code CLI $($installed.Version) установлен; обновление отключено.")
+        Add-CpaLocalBinPath
+        return
+    }
+    $releasesBase = $script:CpaConst.ClaudeCodeReleasesUrl
+    $rVer = Invoke-CpaHttp -Url ($releasesBase + '/latest') -TimeoutSec 20
+    $latestText = ([string]$rVer.Body).Trim()
+    $latestVer = ConvertTo-CpaVersion $latestText
+    if ($rVer.Status -ne 200 -or $latestText -notmatch '^\d+\.\d+\.\d+(-[^\s]+)?$' -or -not $latestVer) {
+        if ($installed) {
+            Write-CpaWarn ("Не удалось проверить обновление Claude Code CLI; оставляю установленную версию $($installed.Version).")
+            Add-CpaLocalBinPath
+        } else {
+            Write-CpaWarn 'Не удалось получить версию Claude Code CLI; пропускаю установку команды claude (в Orca её можно поставить кнопкой Install).'
+        }
+        return
+    }
+    if ($installed -and -not ($latestVer -gt $installed.Version)) {
+        Write-CpaLog ("Claude Code CLI $($installed.Version) установлен — обновление не требуется.")
+        Add-CpaLocalBinPath
+        return
+    }
+
+    $platform = 'win32-x64'
+    if ((Get-CpaArch) -eq 'arm64') { $platform = 'win32-arm64' }
+    $rMan = Invoke-CpaHttp -Url ($releasesBase + '/' + $latestText + '/manifest.json') -TimeoutSec 30
+    $expectedSha = ''
+    if ($rMan.Status -eq 200) {
+        try {
+            $man = $rMan.Body | ConvertFrom-Json
+            $platObj = $man.platforms.$platform
+            if ($platObj -and $platObj.checksum) { $expectedSha = ([string]$platObj.checksum).ToLowerInvariant() }
+        } catch { $expectedSha = '' }
+    }
+    if ($expectedSha -notmatch '^[0-9a-f]{64}$') {
+        Write-CpaWarn ("В манифесте Claude Code CLI $latestText нет контрольной суммы для $platform; установка CLI пропущена.")
+        return
+    }
+
+    if ($installed) { Write-CpaLog ("Обновляю Claude Code CLI: $($installed.Version) -> $latestText...") }
+    else { Write-CpaLog ("Устанавливаю Claude Code CLI $latestText...") }
+
+    $tmp = New-CpaTempDir
+    try {
+        $bin = Join-Path $tmp ('claude-' + $latestText + '-' + $platform + '.exe')
+        $oldPref = $ProgressPreference
+        $ProgressPreference = 'SilentlyContinue'
+        try {
+            Invoke-WebRequest -Uri ($releasesBase + '/' + $latestText + '/' + $platform + '/claude.exe') -OutFile $bin -UseBasicParsing -TimeoutSec 900
+        } finally { $ProgressPreference = $oldPref }
+
+        $actualSha = (Get-FileHash -LiteralPath $bin -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actualSha -ne $expectedSha) {
+            Write-CpaWarn 'Контрольная сумма Claude Code CLI не совпала; установка CLI отменена.'
+            return
+        }
+        $sig = Get-AuthenticodeSignature -LiteralPath $bin
+        if ([string]$sig.Status -in @('NotSigned', 'HashMismatch', 'NotTrusted')) {
+            Write-CpaWarn ("Цифровая подпись Claude Code CLI не прошла проверку ($($sig.Status)); установка CLI отменена.")
+            return
+        }
+        if ([string]$sig.Status -eq 'Valid' -and ([string]$sig.SignerCertificate.Subject -notmatch 'Anthropic')) {
+            Write-CpaWarn ("Claude Code CLI подписан не Anthropic ($($sig.SignerCertificate.Subject)); установка CLI отменена.")
+            return
+        }
+
+        $cliOut = (& $bin install latest 2>&1 | Out-String).Trim()
+        $installCode = $LASTEXITCODE
+        Start-Sleep -Seconds 1
+        if ($installCode -ne 0) {
+            $detail = ''
+            if ($cliOut) { $detail = ': ' + $cliOut }
+            Write-CpaWarn ("Установщик Claude Code CLI завершился с кодом $installCode$detail")
+            return
+        }
+        Add-CpaLocalBinPath
+        $after = Get-CpaClaudeCodeCli
+        if ($after) { Write-CpaLog ("Claude Code CLI установлен: $($after.Version) ($($after.Path)).") }
+        else { Write-CpaLog ("Claude Code CLI $latestText установлен.") }
+    } catch {
+        Write-CpaWarn ('Не удалось установить Claude Code CLI: ' + $_.Exception.Message)
+    } finally {
+        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
 
 # --- running app ---------------------------------------------------------------
@@ -1281,21 +1411,34 @@ function Resolve-CpaFable {
     }
 }
 
-# The Gemini and DeepSeek aliases among the main models. Claude Desktop gets them through Add-CpaMainModel;
-# Claude Code through the modelPicker rows written by Write-CpaClaudeCodeConfig.
+# The main non-Claude aliases (GPT, Gemini, DeepSeek). Claude Desktop gets them through Add-CpaMainModel;
+# Claude Code and Orca through the modelPicker rows written by Write-CpaClaudeCodeConfig.
 function Get-CpaGoogleModel {
-    return @($script:CpaConst.MainModels | Where-Object { $_.label -like 'Gemini*' -or $_.label -like 'DeepSeek*' })
+    return @($script:CpaConst.MainModels)
 }
 
-# Checks which Gemini aliases the key can use; Write-CpaClaudeCodeConfig adds those to
-# the Claude Code model picker and removes the ones the key lost.
+function Get-CpaPickerDescription {
+    param([string]$Label)
+    if ($Label -like 'GPT*') { return 'OpenAI через CPA' }
+    if ($Label -like 'Gemini*') { return 'Google через CPA' }
+    if ($Label -like 'DeepSeek*') { return 'DeepSeek через CPA' }
+    return 'Через CPA'
+}
+
+# Checks which main CPA aliases the key can use; Write-CpaClaudeCodeConfig adds those to
+# the Claude Code / Orca model picker and removes the ones the key lost.
 function Resolve-CpaGoogleModel {
     $script:CpaGoogleOk = @{}
     $script:CpaGoogleAdded = @()
     $script:CpaGoogleSkipped = @()
-    Write-CpaLog 'Проверяю модели Gemini и DeepSeek для Claude Code...'
+    Write-CpaLog 'Проверяю основные модели CPA для Claude Code...'
     foreach ($g in (Get-CpaGoogleModel)) {
-        $ok = [bool](Test-CpaModelAccess $g.name -DenyOnly)
+        $ok = $false
+        if ($script:CpaMainProbedOk.ContainsKey($g.name) -and $script:CpaMainProbedOk[$g.name]) {
+            $ok = $true
+        } else {
+            $ok = [bool](Test-CpaModelAccess $g.name -DenyOnly)
+        }
         $script:CpaGoogleOk[$g.name] = $ok
         if ($ok) {
             $script:CpaGoogleAdded += $g.label
@@ -1350,10 +1493,12 @@ function Add-CpaMainModel {
     Write-CpaLog 'Проверяю основные модели CPA...'
     $script:CpaMainAdded = @()
     $script:CpaMainSkipped = @()
+    $script:CpaMainProbedOk = @{}
     foreach ($spec in $script:CpaConst.MainModels) {
         if (Test-CpaModelAccess $spec.name) {
             $null = $good.Add(('{0}={1}={2}' -f $spec.name, $spec.label, $spec.behavesAs))
             $script:CpaMainAdded += $spec.label
+            $script:CpaMainProbedOk[$spec.name] = $true
             Write-CpaLog ('  ' + $spec.name + ': OK')
         } else {
             $null = $skipped.Add($spec.name)
@@ -1690,8 +1835,8 @@ function Write-CpaClaudeCodeConfig {
     }
     Set-CpaProp $data 'modelSettings' $modelSettings
 
-    # Google models: modelPicker (Claude Code 2.1.242+). The user's own rows stay; only the
-    # rows for our model ids are added or removed, by access.
+    # Main CPA models (GPT, Gemini, DeepSeek): modelPicker (Claude Code 2.1.242+ and Orca).
+    # The user's own rows stay; legacy and revoked rows for our model ids are removed.
     if ($script:CpaGoogleOk.Count -gt 0) {
         $pickerProp = $data.PSObject.Properties['modelPicker']
         $picker = [pscustomobject]@{}
@@ -1699,14 +1844,14 @@ function Write-CpaClaudeCodeConfig {
         $optionsProp = $null
         if ($picker -is [System.Management.Automation.PSCustomObject]) { $optionsProp = $picker.PSObject.Properties['options'] }
         if ($picker -isnot [System.Management.Automation.PSCustomObject] -or ($optionsProp -and $optionsProp.Value -isnot [array])) {
-            $null = $notes.Add('modelPicker в settings.json имеет другой вид: модели Gemini и DeepSeek не добавлены')
+            $null = $notes.Add('modelPicker в settings.json имеет другой вид: основные модели CPA не добавлены')
         } else {
-            $ours = @(Get-CpaGoogleModel | ForEach-Object { $_.name })
+            $drop = @(@(Get-CpaGoogleModel | ForEach-Object { $_.name }) + @($script:CpaConst.LegacyAliases))
             $options = @()
-            if ($optionsProp) { $options = @($optionsProp.Value | Where-Object { $ours -notcontains $_.model }) }
+            if ($optionsProp) { $options = @($optionsProp.Value | Where-Object { $drop -notcontains $_.model }) }
             foreach ($g in (Get-CpaGoogleModel)) {
                 if ($script:CpaGoogleOk[$g.name]) {
-                    $options += [pscustomobject][ordered]@{ model = $g.name; label = $g.label; description = $(if ($g.label -like 'Gemini*') { 'Google через CPA' } else { 'DeepSeek через CPA' }) }
+                    $options += [pscustomobject][ordered]@{ model = $g.name; label = $g.label; description = (Get-CpaPickerDescription $g.label) }
                 }
             }
             if ($options.Count -gt 0) {
@@ -1821,7 +1966,7 @@ function Get-CpaDerivedModelSpec {
 # (nothing is ever removed then). The key goes only to the profile's address.
 function Get-CpaSyncPlan {
     param($Context, [string]$ApiKey)
-    $result = @{ PlanCode = 0; PlanAdd = @(); PlanRemove = @() }
+    $result = @{ PlanCode = 0; PlanAdd = @(); PlanRemove = @(); LiveIds = @() }
     $answer = Invoke-CpaHttp -Url ($Context.Base + '/v1/models') -Headers @{ 'x-api-key' = $ApiKey } -TimeoutSec 25
     if ($answer.Status -ne 200) { $result.PlanCode = 3; return $result }
     $ids = [System.Collections.Generic.SortedSet[string]]::new([System.StringComparer]::Ordinal)
@@ -1855,7 +2000,132 @@ function Get-CpaSyncPlan {
     }
     $result.PlanAdd = $add.ToArray()
     $result.PlanRemove = $remove.ToArray()
+    $result.LiveIds = @($ids | Where-Object { $_ -cmatch $convention })
     return $result
+}
+
+# Updates modelPicker.options in %USERPROFILE%\.claude\settings.json when that file
+# exists and points at the same CPA host. Keeps the user's own non-CPA rows,
+# preserves every other setting, and returns $false without writing when unchanged.
+function Update-CpaClaudeCodePicker {
+    param([string]$HostName, [string[]]$LiveIds)
+    $dir = Join-Path $env:USERPROFILE '.claude'
+    $path = Join-Path $dir 'settings.json'
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+    $text = ''
+    try { $text = [System.IO.File]::ReadAllText($path, (New-Object System.Text.UTF8Encoding $false)) } catch { return $false }
+    if (-not $text -or -not $text.Trim() -or -not $text.TrimStart().StartsWith('{')) { return $false }
+    $data = $null
+    try { $data = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { return $false }
+    if ($data -isnot [System.Management.Automation.PSCustomObject]) { return $false }
+    $envProp = $data.PSObject.Properties['env']
+    if (-not $envProp -or $envProp.Value -isnot [System.Management.Automation.PSCustomObject]) { return $false }
+    $ccBase = [string]$envProp.Value.ANTHROPIC_BASE_URL
+    if ((Get-CpaUrlHost $ccBase) -ne $HostName.ToLowerInvariant()) { return $false }
+
+    $pickerProp = $data.PSObject.Properties['modelPicker']
+    $oldPicker = $null
+    if ($pickerProp) { $oldPicker = $pickerProp.Value }
+    $optionsProp = $null
+    if ($null -ne $oldPicker) {
+        if ($oldPicker -isnot [System.Management.Automation.PSCustomObject]) { return $false }
+        $optionsProp = $oldPicker.PSObject.Properties['options']
+        if ($optionsProp -and $optionsProp.Value -isnot [array]) { return $false }
+    }
+
+    $convention = '^(opus|sonnet|haiku)-[a-z0-9]+(-[a-z0-9]+)*-claude-code$'
+    $legacy = @($script:CpaConst.LegacyAliases)
+    $liveSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    foreach ($id in @($LiveIds)) { if ($id) { $null = $liveSet.Add($id) } }
+
+    $knownOrder = @{}
+    $knownLabels = @{}
+    for ($idx = 0; $idx -lt $script:CpaConst.MainModels.Count; $idx++) {
+        $mm = $script:CpaConst.MainModels[$idx]
+        $knownOrder[$mm.name] = $idx
+        $knownLabels[$mm.name] = $mm.label
+    }
+
+    $storedLabels = @{}
+    foreach ($entry in @(Read-CpaModelFile)) {
+        $n = [string]$entry['name']
+        if ($n) {
+            $lbl = [string]$entry['labelOverride']
+            if (-not $lbl) { $lbl = $n }
+            $storedLabels[$n] = $lbl
+        }
+    }
+
+    $existingOpts = @()
+    if ($optionsProp) { $existingOpts = @($optionsProp.Value) }
+    $existingCpa = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $keptUser = New-Object System.Collections.ArrayList
+    foreach ($opt in $existingOpts) {
+        $m = ''
+        if ($opt -is [System.Management.Automation.PSCustomObject] -and $opt.PSObject.Properties['model']) {
+            $m = [string]$opt.model
+        }
+        if ($m -and ($m -cmatch $convention)) {
+            $null = $existingCpa.Add($m)
+        } elseif (-not ($m -and ($legacy -ccontains $m))) {
+            $null = $keptUser.Add($opt)
+        }
+    }
+
+    $targets = @($storedLabels.Keys | Where-Object { ($_ -cmatch $convention) -and $liveSet.Contains($_) })
+    if (-not $script:Opt.MainModels) {
+        $targets = @($targets | Where-Object { $existingCpa.Contains($_) })
+    }
+    $targets = @($targets | Sort-Object @{ Expression = { if ($knownOrder.ContainsKey($_)) { $knownOrder[$_] } else { 9999 } } }, @{ Expression = { $_ } })
+
+    $newOpts = New-Object System.Collections.ArrayList
+    foreach ($u in $keptUser) { $null = $newOpts.Add($u) }
+    foreach ($mid in $targets) {
+        $lbl = $mid
+        if ($knownLabels.ContainsKey($mid)) { $lbl = $knownLabels[$mid] }
+        elseif ($storedLabels.ContainsKey($mid)) { $lbl = $storedLabels[$mid] }
+        $null = $newOpts.Add([pscustomobject][ordered]@{
+            model       = $mid
+            label       = $lbl
+            description = (Get-CpaPickerDescription $lbl)
+        })
+    }
+
+    $newPicker = [pscustomobject]@{}
+    if ($oldPicker) {
+        foreach ($prop in $oldPicker.PSObject.Properties) {
+            if ($prop.Name -ne 'options') { Set-CpaProp $newPicker $prop.Name $prop.Value }
+        }
+    }
+    $hasNewPicker = $false
+    if ($newOpts.Count -gt 0) {
+        Set-CpaProp $newPicker 'options' ([object[]]$newOpts.ToArray())
+        $hasNewPicker = $true
+    } elseif (@($newPicker.PSObject.Properties).Count -gt 0) {
+        $hasNewPicker = $true
+    }
+
+    $oldJson = ''
+    if ($pickerProp -and $null -ne $oldPicker) { $oldJson = ConvertTo-Json -Compress -Depth 10 -InputObject $oldPicker }
+    $newJson = ''
+    if ($hasNewPicker) { $newJson = ConvertTo-Json -Compress -Depth 10 -InputObject $newPicker }
+    if ($oldJson -ceq $newJson) { return $false }
+
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $backup = $path + '.bak-cpa-' + $stamp
+    $bn = 1
+    while (Test-Path -LiteralPath $backup) { $backup = $path + '.bak-cpa-' + $stamp + '-' + $bn; $bn++ }
+    Copy-Item -LiteralPath $path -Destination $backup
+    $backups = @(Get-ChildItem -LiteralPath $dir -File -Filter 'settings.json.bak-cpa-*' | Sort-Object Name)
+    $extra = $backups.Count - $script:CpaConst.ClaudeCodeBackupsKept
+    if ($extra -gt 0) {
+        $backups | Select-Object -First $extra | Remove-Item -Force -ErrorAction SilentlyContinue
+    }
+
+    if ($hasNewPicker) { Set-CpaProp $data 'modelPicker' $newPicker }
+    elseif ($pickerProp) { $null = $data.PSObject.Properties.Remove('modelPicker') }
+    Write-CpaJsonFile $path $data
+    return $true
 }
 
 # Rebuilds inferenceModels only: the models already there stay, those in
@@ -1932,7 +2202,13 @@ function Invoke-CpaModelSync {
         return 0
     }
     if ($plan.PlanAdd.Count -eq 0 -and $plan.PlanRemove.Count -eq 0) {
-        if ($say) { Write-CpaLog 'Список моделей уже актуален.' }
+        if (Update-CpaClaudeCodePicker -HostName $hostName -LiveIds $plan.LiveIds) {
+            $ccMsg = 'Список моделей Claude Code обновлён.'
+            Write-CpaSyncLog $ccMsg
+            if ($say) { Write-CpaLog $ccMsg }
+        } elseif ($say) {
+            Write-CpaLog 'Список моделей уже актуален.'
+        }
         return 0
     }
     $removed = @($plan.PlanRemove)
@@ -1947,8 +2223,16 @@ function Invoke-CpaModelSync {
             if ($say) { Write-CpaWarn ('Не добавил ' + $name + ': Claude Desktop не принимает такое имя.') }
         }
     }
-    if ($removed.Count -eq 0 -and $added.Count -eq 0) { return 0 }
+    if ($removed.Count -eq 0 -and $added.Count -eq 0) {
+        if (Update-CpaClaudeCodePicker -HostName $hostName -LiveIds $plan.LiveIds) {
+            $ccMsg = 'Список моделей Claude Code обновлён.'
+            Write-CpaSyncLog $ccMsg
+            if ($say) { Write-CpaLog $ccMsg }
+        }
+        return 0
+    }
     Set-CpaSyncProfileModelList -Context $context -Touched ([string[]](@($removed) + @($added)))
+    $null = Update-CpaClaudeCodePicker -HostName $hostName -LiveIds $plan.LiveIds
     $message = 'Список моделей обновлён. Добавлено: ' + ($added -join ', ') + '; убрано: ' + ($removed -join ', ') + '. Перезапустите Claude, чтобы увидеть.'
     Write-CpaSyncLog $message
     if ($say) { Write-CpaLog $message }
@@ -2074,6 +2358,9 @@ function Invoke-CpaCheck {
 
     Write-CpaLog ''
     Write-CpaLog '== Claude Code (%USERPROFILE%\.claude\settings.json) =='
+    $cliInfo = Get-CpaClaudeCodeCli
+    if ($cliInfo) { Write-CpaLog ("cli: $($cliInfo.Version) ($($cliInfo.Path))") }
+    else { Write-CpaLog 'cli: not installed' }
     $claudeCode = Read-CpaJson (Join-Path $env:USERPROFILE '.claude\settings.json')
     if ($null -eq $claudeCode) {
         Write-CpaLog 'settings.json не найден или не читается (Claude Code в терминале не настроен)'
@@ -2136,6 +2423,9 @@ function Invoke-CpaDryRun {
     if ($script:Opt.CodeOnly) { $dryHome = 'off' }
     Write-CpaLog ('desktopHome: ' + $dryHome)
     if (-not $script:Opt.NoClaudeCode) {
+        $dryCli = Get-CpaClaudeCodeCli
+        if ($dryCli) { Write-CpaLog ("Claude Code CLI: $($dryCli.Version) ($($dryCli.Path))") }
+        else { Write-CpaLog ('Claude Code CLI: был бы установлен (' + (Join-Path $env:USERPROFILE '.local\bin\claude.exe') + ').') }
         Write-CpaLog ('Claude Code: был бы обновлён ' + (Join-Path $env:USERPROFILE '.claude\settings.json') + ' (с копией).')
     }
     if ($script:Opt.MainModels) {
@@ -2193,7 +2483,10 @@ function Invoke-CpaMain {
         if ($script:Opt.Check) { return (Invoke-CpaCheck) }
         if ($script:Opt.DryRun) { Invoke-CpaDryRun; return 0 }
 
-        if (-not $script:Opt.ConfigureOnly) { Install-CpaApp }
+        if (-not $script:Opt.ConfigureOnly) {
+            Install-CpaApp
+            if (-not $script:Opt.NoClaudeCode) { Install-CpaClaudeCodeCli }
+        }
         if (-not (Get-CpaInstalledApp)) {
             Stop-Cpa 'Claude Desktop не установлен. Запустите скрипт без -ConfigureOnly или установите приложение.'
         }
@@ -2202,8 +2495,10 @@ function Invoke-CpaMain {
         Remove-CpaLegacyModel
         Resolve-CpaClaudeModel
         Resolve-CpaFable
-        if ($script:Opt.MainModels) { Add-CpaMainModel }
-        if (-not $script:Opt.NoClaudeCode) { Resolve-CpaGoogleModel }
+        if ($script:Opt.MainModels) {
+            Add-CpaMainModel
+            if (-not $script:Opt.NoClaudeCode) { Resolve-CpaGoogleModel }
+        }
         Stop-CpaApp
         Write-CpaConfig
         # A problem here must not leave Claude Desktop closed and half configured:
@@ -2237,10 +2532,10 @@ function Invoke-CpaMain {
                 Write-CpaWarn 'Передайте это администратору CPA и запустите установку ещё раз.'
             }
         }
-        if (-not $script:Opt.NoClaudeCode) {
-            if ($script:CpaGoogleAdded.Count -gt 0) { Write-CpaLog ('Модели Gemini и DeepSeek в Claude Code (команда /model): ' + ($script:CpaGoogleAdded -join ', ')) }
+        if (-not $script:Opt.NoClaudeCode -and $script:Opt.MainModels) {
+            if ($script:CpaGoogleAdded.Count -gt 0) { Write-CpaLog ('Основные модели (GPT, Gemini, DeepSeek) в Claude Code и Orca (/model): ' + ($script:CpaGoogleAdded -join ', ')) }
             if ($script:CpaGoogleSkipped.Count -gt 0) {
-                Write-CpaWarn ('Модели Gemini и DeepSeek, которых нет в Claude Code (ключу не выданы): ' + ($script:CpaGoogleSkipped -join ', '))
+                Write-CpaWarn ('Основные модели, которых нет в Claude Code и Orca (ключу не выданы): ' + ($script:CpaGoogleSkipped -join ', '))
                 Write-CpaWarn 'Если они нужны, попросите администратора CPA выдать их ключу и запустите установку ещё раз.'
             }
         }

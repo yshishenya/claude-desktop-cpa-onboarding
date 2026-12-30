@@ -5,6 +5,25 @@
 
 ## [Не выпущено]
 
+### Добавлено
+
+- **Автоматическая установка и обновление CLI Claude Code (`claude`)** на macOS
+  (`~/.local/bin/claude`) и Windows (`%USERPROFILE%\.local\bin\claude.exe`).
+  Скачанный файл проверяется по SHA-256 из официального манифеста и по цифровой
+  подписи Anthropic перед запуском; с `--configure-only` / `-ConfigureOnly` и
+  `--no-claude-code` / `-NoClaudeCode` установка пропускается. Благодаря этому
+  терминальный `claude` и агент Claude в **Orca** работают сразу после запуска
+  установщика.
+- **Модели GPT из CPA в `modelPicker` Claude Code и Orca** (macOS и Windows):
+  теперь в `~/.claude/settings.json` (`%USERPROFILE%\.claude\settings.json`)
+  добавляются не только Gemini и DeepSeek, но и все открытые ключу модели GPT
+  (`GPT 6.3 Astra`, `GPT 6.2 Astra`, `GPT 6.2 Sol`, `GPT 6.1 Terra`,
+  `GPT-6 Luna`), а устаревшие alias автоматически убираются.
+- **Автообновление `modelPicker` в Claude Code и Orca.** Фоновая сверка
+  (`--sync-models` / `-SyncModels`) теперь обновляет список моделей не только в
+  Claude Desktop, но и в `.claude/settings.json`, если он настроен на тот же
+  адрес CPA.
+
 ## [1.8.0] — 2026-12-30
 
 ### Удалено
