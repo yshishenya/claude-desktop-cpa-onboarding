@@ -5,6 +5,17 @@
 
 ## [Не выпущено]
 
+## [1.8.0] — 2026-12-30
+
+### Удалено
+
+- **Gemini 4 Hydrogen (`opus-hydrogen-4-claude-code`)** убрана из установщиков
+  macOS и Windows, скрипта `scripts/sync-cpa-main-models.py` и документации —
+  вместо неё остаётся актуальная **Gemini 4 Helium (`haiku-helium-4-claude-code`)**.
+  Старое имя `opus-hydrogen-4-claude-code` перенесено в список устаревших alias:
+  при следующем автообновлении или запуске установщика строка сама исчезнет из
+  настроек Claude Desktop и Claude Code.
+
 ### Добавлено
 
 - **Подписи ключей в CPA Key Billing.** `scripts/sync-cpa-key-labels.py` копирует

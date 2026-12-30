@@ -52,7 +52,6 @@ MAIN_MODEL_SPECS=(
   'sonnet-sol-6-2-claude-code=GPT 6.2 Sol=claude-sonnet-5'
   'sonnet-terra-6-1-claude-code=GPT 6.1 Terra=claude-sonnet-5'
   'haiku-luna-6-claude-code=GPT-6 Luna=claude-haiku-5-5'
-  'opus-hydrogen-4-claude-code=Gemini 4 Hydrogen=claude-opus-5-6'
   'sonnet-neon-4-claude-code=Gemini 4 Neon=claude-sonnet-5'
   'sonnet-carbon-4-claude-code=Gemini 4 Carbon=claude-sonnet-5'
   'haiku-helium-4-claude-code=Gemini 4 Helium=claude-haiku-5-5'
@@ -67,6 +66,7 @@ LEGACY_ALIASES=(
   'sonnet-6-2-sol-cpa'
   'haiku-6-luna-cpa'
   'sonnet-4-argon-cpa'
+  'opus-hydrogen-4-claude-code'
 )
 
 BASE_URL="${DEFAULT_BASE_URL}"
@@ -1093,7 +1093,6 @@ main_model_source() {
     sonnet-sol-6-2-claude-code) echo "gpt-6.2-sol" ;;
     sonnet-terra-6-1-claude-code) echo "gpt-6.1-terra" ;;
     haiku-luna-6-claude-code) echo "gpt-6-luna" ;;
-    opus-hydrogen-4-claude-code) echo "gemini-4-hydrogen" ;;
     sonnet-neon-4-claude-code) echo "gemini-4-neon" ;;
     sonnet-carbon-4-claude-code) echo "gemini-4-carbon" ;;
     haiku-helium-4-claude-code) echo "gemini-4-helium" ;;
